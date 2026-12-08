@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#3E5245">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Bhumi-Drishti CubeSat | IISER Bhopal">
-  <meta property="og:description" content="Affordable near-space flights for sharper Earth insights—starting where new space begins.">
+  <meta property="og:description" content="A low-cost near-space platform for a clearer Earth, built by students at IISER Bhopal.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&family=Playfair+Display:wght@700;900&display=swap">
@@ -20,7 +20,7 @@
 <div id="page">
   <header class="nav-bar">
     <a class="brand" href="index.html">
-      <img src="bhumidrishtilogo.png" alt="Bhumi-Drishti CubeSat Logo">
+      <img src="bhumidrishtilogo.jpg" alt="Bhumi-Drishti CubeSat Logo">
       <span>BHUMI-DRISHTI <em>CUBESAT</em></span>
     </a>
     <button id="burger" class="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="siteNav">
@@ -43,7 +43,7 @@
       <div class="wrap">
         <div class="eyebrow">IISER BHOPAL · CUBESAT PROJECT</div>
         <h1><span class="h1a">Bhumi</span><br><span class="h1a accent">Drishti</span></h1>
-        <p class="lead">Affordable near-space flights for sharper Earth insights—starting where new space begins.</p>
+        <p class="lead">A low-cost near-space platform for a clearer Earth. Origin of the new space revolution.</p>
         <a class="btn" href="#mission">EXPLORE OUR MISSION →</a>
         <a class="btn alt" href="#progress">VIEW OUR PROGRESS →</a>
       </div>
@@ -56,7 +56,7 @@
     <section id="about" class="sec">
       <div class="wrap">
         <div class="eyebrow red rv">01 · ABOUT US</div>
-        <h2 class="rv">Near-Space Vision, Grounded in Engineering</h2>
+        <h2 class="rv">Engineering the Future of Accessible Earth Observation</h2>
         <p class="x-lead rv">Bhumi-Drishti is a student-led aerospace and Earth observation initiative at IISER Bhopal. We design avionics, custom PCBs, power systems, sensors, GNSS navigation, long-range LoRa telemetry, and onboard data processing—starting with ground validation and moving toward high-altitude balloon demonstration flights.</p>
 
         <div class="x-two">
@@ -93,7 +93,7 @@
           <div class="viz-card rv">
             <div class="st" id="vizExploded"><canvas></canvas></div>
             <div class="viz-meta">
-              <div class="tag">Explore Bhumi-Drishti’s internal 1U avionics—drag to rotate.</div>
+              <div class="tag">INTERACTIVE 3D · DRAG TO ROTATE</div>
               <h3>Exploded 1U CubeSat</h3>
               <p>Frame, solar panels, flight computer stack, battery pack, and antenna pulling apart to show internal architecture.</p>
             </div>
@@ -101,7 +101,7 @@
           <div class="viz-card rv">
             <div class="st" id="vizPcb"><canvas></canvas></div>
             <div class="viz-meta">
-              <div class="tag">Explore Bhumi-Drishti’s custom flight computer in 3D</div>
+              <div class="tag">INTERACTIVE 3D · DRAG TO ROTATE</div>
               <h3>Flight Computer Board</h3>
               <p>Custom avionics board integrating the microcontroller, LoRa transceiver, IMU, magnetometer, and power bus.</p>
             </div>
@@ -127,10 +127,10 @@
             </g>
             <g text-anchor="middle">
               <text x="115" y="64">Sensors</text><text x="115" y="82" class="s">MPU6500 · LIS2MDL · BMP280</text>
-              <text x="115" y="239">Navigation</text><text x="115" y="257" class="s">GNSS NEO-6M</text>
+              <text x="115" y="239">Navigation</text><text x="115" y="257" class="s">GNSS </text>
               <text x="645" y="64">Payload</text><text x="645" y="82" class="s">Camera · Edge AI</text>
               <text x="645" y="239">Communication</text><text x="645" y="257" class="s">LoRa Telemetry</text>
-              <text x="380" y="306">Power (EPS)</text><text x="380" y="324" class="s">2S2P Li-ion · BMS · Solar</text>
+              <text x="380" y="306">Power (EPS)</text><text x="380" y="324" class="s">Li-ion · BMS · Solar</text>
               <text x="645" y="339">Ground Station</text>
               <text x="380" y="150" class="h">Onboard Computer</text><text x="380" y="170" class="h s">Teensy 4.1</text>
             </g>
@@ -141,11 +141,11 @@
         <h3 class="x-h">Subsystems</h3>
         <div class="x-grid">
           <details class="x-card" open><summary>Onboard Computer <span class="x-tag go">Testing</span></summary><p>Coordinates sensor acquisition, logging, subsystem communication, and mission operations. Teensy 4.1 on a custom PCB with I²C / SPI / UART.</p></details>
-          <details class="x-card"><summary>Electrical Power <span class="x-tag wip">In dev</span></summary><p>2S2P Li-ion pack, ESP32-C3 power controller, INA219 monitoring, BMS protection, MOSFET switching, and planned solar charging.</p></details>
-          <details class="x-card"><summary>Telemetry &amp; Comms <span class="x-tag go">Testing</span></summary><p>Long-range LoRa link (REYAX RYLR998) from payload to ground receiver with RSSI/SNR and packet delivery characterization.</p></details>
-          <details class="x-card"><summary>Sensors &amp; Navigation <span class="x-tag go">Testing</span></summary><p>BMP280 (pressure/temperature), MPU6500 (IMU), LIS2MDL (magnetometer), and NEO-6M GNSS receiver.</p></details>
-          <details class="x-card"><summary>Mechanical Structure <span class="x-tag wip">In dev</span></summary><p>1U CubeSat form factor (10 × 10 × 10 cm, ≤ 1.33 kg target) with 3D-printed prototypes, thermal insulation, and parachute mount.</p></details>
-          <details class="x-card"><summary>Imaging &amp; Edge AI <span class="x-tag plan">Planned</span></summary><p>Raspberry Pi Camera Module 3 and lightweight onboard inference for crop-stress, flood, and landslide detection.</p></details>
+          <details class="x-card" open><summary>Electrical Power <span class="x-tag wip">In dev</span></summary><p>2S2P Li-ion pack, ESP32-C3 power controller, INA219 monitoring, BMS protection, MOSFET switching, and planned solar charging.</p></details>
+          <details class="x-card" open><summary>Telemetry &amp; Comms <span class="x-tag go">Testing</span></summary><p>Long-range LoRa link (REYAX RYLR998) from payload to ground receiver with RSSI/SNR and packet delivery characterization.</p></details>
+          <details class="x-card" open><summary>Sensors &amp; Navigation <span class="x-tag go">Testing</span></summary><p>BMP280 (pressure/temperature), MPU6500 (IMU), LIS2MDL (magnetometer), and NEO-6M GNSS receiver.</p></details>
+          <details class="x-card" open><summary>Mechanical Structure <span class="x-tag wip">In dev</span></summary><p>1U CubeSat form factor (10 × 10 × 10 cm, ≤ 1.33 kg target) with 3D-printed prototypes, thermal insulation, and parachute mount.</p></details>
+          <details class="x-card" open><summary>Imaging &amp; Edge AI <span class="x-tag plan">Planned</span></summary><p>Raspberry Pi Camera Module 3 and lightweight onboard inference for crop-stress, flood, and landslide detection.</p></details>
         </div>
 
         <div class="x-scroll">
@@ -173,8 +173,8 @@
           <div class="x-grid x-steps" style="margin-top:0;">
             <div class="x-card s1 rv"><span class="x-tag go">Phase 1 · Done</span><h3>Ground Prototype</h3><ul><li>Sensor interfacing &amp; testing</li><li>Custom PCB &amp; circuits</li><li>3D-printed 1U frame</li><li>Initial LoRa telemetry</li></ul></div>
             <div class="x-card s2 rv"><span class="x-tag wip">Phase 2 · Active</span><h3>System Integration</h3><ul><li>Flight computer validation</li><li>EPS stability &amp; BMS</li><li>Sensor fusion &amp; logging</li><li>Long-range LoRa field tests</li></ul></div>
-            <div class="x-card s3 rv"><span class="x-tag plan">Phase 3 · Planned</span><h3>Tech Demo Flight</h3><ul><li>10–12 km weather balloon</li><li>Complete system test</li><li>Ground station tracking</li><li>Payload recovery</li></ul></div>
-            <div class="x-card s4 rv"><span class="x-tag plan">Phase 4 · Future</span><h3>Near-Space Mission</h3><ul><li>30–40 km stratosphere</li><li>Onboard AI + camera</li><li>Remote sensing trials</li><li>Enhanced telemetry</li></ul></div>
+            <div class="x-card s3 rv"><span class="x-tag plan">Stage 1 · Planned</span><h3>Tech Demo Flight</h3><ul><li>10–12 km weather balloon</li><li>Complete system test</li><li>Ground station tracking</li><li>Payload recovery</li></ul></div>
+            <div class="x-card s4 rv"><span class="x-tag plan">Stage 2 · Future</span><h3>Near-Space Mission</h3><ul><li>30–40 km stratosphere</li><li>Onboard AI + camera</li><li>Remote sensing trials</li><li>Enhanced telemetry</li></ul></div>
           </div>
 
           <div class="viz-card dark-surface rv">
@@ -252,7 +252,7 @@
             <figcaption><strong>1U Prototype</strong> — 3D-printed frame housing stacked flight electronics and helical antenna.</figcaption>
           </figure>
           <figure class="card rv k2">
-            <button class="zoom" type="button" aria-label="View larger: Project Leader Shubham presenting Bhumi-Drishti CubeSat at IISER Bhopal"><img src="openhouse03.png" alt="Project Leader Shubham presenting Bhumi-Drishti CubeSat at IISER Bhopal" width="720" height="1280" loading="lazy" decoding="async"></button>
+            <button class="zoom" type="button" aria-label="View larger: Project Leader Shubham presenting Bhumi-Drishti CubeSat at IISER Bhopal"><img src="openhouse03.jpg" alt="Project Leader Shubham presenting Bhumi-Drishti CubeSat at IISER Bhopal" width="720" height="1280" loading="lazy" decoding="async"></button>
             <figcaption><strong>Open House Demo</strong> — Presenting the solar-paneled 1U CubeSat model at IISER Bhopal.</figcaption>
           </figure>
           <figure class="card rv k3">
