@@ -17,6 +17,7 @@
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
+<div class="scroll-bar" id="scrollBar" aria-hidden="true"></div>
 <div id="page">
   <header class="nav-bar">
     <a class="brand" href="index.html">
@@ -38,18 +39,75 @@
   </header>
 
   <main id="top">
-    <!-- HERO -->
-    <section class="hero">
-      <div class="wrap">
-        <div class="eyebrow">IISER BHOPAL · CUBESAT PROJECT</div>
-        <h1><span class="h1a">Bhumi</span><br><span class="h1a accent">Drishti</span></h1>
-        <p class="lead">A low-cost near-space platform for a clearer Earth. Origin of the new space revolution.</p>
-        <a class="btn" href="#mission">EXPLORE OUR MISSION →</a>
-        <a class="btn alt" href="#progress">VIEW OUR PROGRESS →</a>
+    <!-- HERO (scroll story + explorer) -->
+    <section class="bd-hero">
+      <div class="bd-fallback" aria-hidden="true"></div>
+      <canvas id="bd-canvas" aria-label="Interactive 3D model of the Bhumi-Drishti 1U CubeSat orbiting Earth"></canvas>
+
+      <div class="bd-copy">
+        <div class="bd-intro">
+          <div class="bd-tag">IISER Bhopal · CubeSat Project</div>
+          <h1><span>Bhumi</span><span>Drishti</span></h1>
+          <p class="bd-lead">A low-cost near-space platform for a clearer Earth.<br>Origin of the new space revolution.</p>
+          <div class="bd-btns">
+            <a class="bd-btn solid" href="#mission">Explore our mission →</a>
+            <a class="bd-btn" href="#progress">View our progress →</a>
+          </div>
+        </div>
+
+        <div class="bd-step">
+          <div class="bd-tag">01 / Structure</div>
+          <h2>Solar arrays &amp; chassis.</h2>
+          <p>Body-mounted solar panels and deployable solar wings on a 3D-printed 1U spaceframe: 10 × 10 × 10 cm with a target mass of up to 1.33 kg.</p>
+        </div>
+        <div class="bd-step">
+          <div class="bd-tag">02 / Architecture</div>
+          <h2>Modular three-tier stack.</h2>
+          <p>Three stacked decks, power, regulation and avionics, connected by a shared power and telemetry backplane.</p>
+        </div>
+        <div class="bd-step">
+          <div class="bd-tag">Layer 1 / Power</div>
+          <h2>Energy storage.</h2>
+          <p>A 2S2P Li-ion pack with BMS protection supplies every subsystem on board.</p>
+        </div>
+        <div class="bd-step">
+          <div class="bd-tag">Layer 2 / Regulation</div>
+          <h2>Power management.</h2>
+          <p>ESP32-C3 power controller, INA219 monitoring and MOSFET switching, with solar charging planned.</p>
+        </div>
+        <div class="bd-step">
+          <div class="bd-tag">Layer 3 / Avionics</div>
+          <h2>Flight computer &amp; sensors.</h2>
+          <p>Teensy 4.1 coordinating the BMP280, MPU6500, LIS2MDL, NEO-6M GNSS and the LoRa telemetry link.</p>
+        </div>
+        <div class="bd-step">
+          <div class="bd-tag">Subsystem explorer</div>
+          <h2>Take it apart.</h2>
+          <p>Filter by layer, drag to orbit and click any component to inspect it.</p>
+          <div class="bd-chips" role="group" aria-label="Filter by layer">
+            <button type="button" class="bd-chip is-on" data-k="0" aria-pressed="true">All</button>
+            <button type="button" class="bd-chip" data-k="1" aria-pressed="false">Layer 1</button>
+            <button type="button" class="bd-chip" data-k="2" aria-pressed="false">Layer 2</button>
+            <button type="button" class="bd-chip" data-k="3" aria-pressed="false">Layer 3</button>
+          </div>
+          <div class="bd-hint">✦ DRAG TO ORBIT · CLICK A PART TO INSPECT · +/− TO ZOOM</div>
+        </div>
       </div>
-      <div class="sat-stage" id="satStage" aria-label="Interactive 3D 1U CubeSat model — drag to rotate">
-        <canvas></canvas>
+
+      <aside class="bd-inspector" aria-live="polite">
+        <small>Component Explorer</small>
+        <h3 id="bd-i-name">Select a part</h3>
+        <em id="bd-i-layer"></em>
+        <p id="bd-i-desc">Click any component on the exploded stack to inspect where it sits and what it does.</p>
+      </aside>
+      <div class="bd-zoom" role="group" aria-label="Model view controls">
+        <button type="button" class="bd-zbtn" data-z="in" aria-label="Zoom in">+</button>
+        <button type="button" class="bd-zbtn" data-z="out" aria-label="Zoom out">−</button>
+        <button type="button" class="bd-zbtn" data-z="reset" aria-label="Reset view">Reset</button>
+        <button type="button" class="bd-zbtn" data-z="wings" aria-pressed="false">Wings</button>
       </div>
+      <div class="bd-dots" aria-hidden="true"></div>
+      <div class="bd-scrollhint"><i></i>SCROLL</div>
     </section>
 
     <!-- 01 · ABOUT -->
@@ -81,7 +139,6 @@
       </div>
     </section>
 
-    
     <!-- 02 · MISSION & TECHNOLOGY -->
     <section id="mission" class="sec band-dark">
       <div class="wrap">
@@ -334,6 +391,9 @@
 </dialog>
 
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script defer src="script.js"></script>
+<script defer src="hero.js"></script>
 </body>
 </html>
