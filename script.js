@@ -215,9 +215,8 @@
       var beaconMat = new THREE.MeshBasicMaterial({ color: col(0xD4503E) });
       tip.material = beaconMat;
 
-      if (!explode) {
-        // Deployed solar wings that slowly track the sun
-        var wings = [-1, 1].map(function (s) {
+      // Deployed solar wings that slowly track the sun
+      var wings = [-1, 1].map(function (s) {
           var hinge = new THREE.Group();
           hinge.position.set(s * 0.54, 0, 0); g.add(hinge);
           box(0.14, 0.04, 0.04, gold, s * 0.04, 0, 0, hinge);
@@ -226,6 +225,7 @@
           box(1.04, 0.012, 0.03, cream, s * 0.62, 0.012, -0.5, hinge);
           return hinge;
         });
+      if (!explode) {
         g.userData.tick = function (t) {
           var sw = Math.sin(t / 1400) * 0.22;
           wings[0].rotation.x = sw; wings[1].rotation.x = sw;
@@ -257,6 +257,7 @@
           cells.forEach(function (c2) { c2.position.set(c2.userData.p[0], -0.38 - e * 0.85, c2.userData.p[1]); });
           pan.forEach(function (p, i) { p.position.set(dirs[i][0] * (0.52 + eo * 0.95), 0, dirs[i][1] * (0.52 + eo * 0.95)); });
           rails.forEach(function (r) { r.position.set(r.userData.p[0] * (0.5 + e * 0.6), 0, r.userData.p[1] * (0.5 + e * 0.6)); });
+          wings.forEach(function (h, i) { h.position.x = (i ? 1 : -1) * (0.54 + eo * 0.95); h.rotation.x = Math.sin(t / 1400) * 0.22; });
           lens.position.y = bot.position.y - 0.05; lensGlass.position.y = bot.position.y - 0.085;
           ant.position.set(0.25, top.position.y + 0.5, 0.25);
           tip.position.set(0.25, top.position.y + 0.95, 0.25);
@@ -474,6 +475,8 @@
       var bump = new THREE.CanvasTexture(bCv);
       return { map: map, spec: spec, clouds: clouds, bump: bump };
     }
+
+    window.BD_createEarthMaps = createEarthMaps;
 
     function buildEarthOrbit() {
       var rootGroup = new THREE.Group();
