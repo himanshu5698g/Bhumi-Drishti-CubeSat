@@ -45,7 +45,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.9;
     var MAXANI = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
 
     var scene = new THREE.Scene();
@@ -53,10 +53,10 @@
     camera.position.set(0, 0, 9);
     function col(h) { return new THREE.Color(h).convertSRGBToLinear(); }
 
-    var sun = new THREE.DirectionalLight(0xfff3df, 2.4); sun.position.set(-6, 3, 6);
-    var rim = new THREE.DirectionalLight(0x9fc4ff, 0.8); rim.position.set(6, -2, -4);
-    var warm = new THREE.DirectionalLight(0xffd9a0, 0.9); warm.position.set(0, 5, -6);
-    scene.add(sun, rim, warm, new THREE.AmbientLight(0x8fa6b8, 0.6));
+    var sun = new THREE.DirectionalLight(0xfff3df, 1.5); sun.position.set(-6, 3, 6);
+    var rim = new THREE.DirectionalLight(0x9fc4ff, 0.45); rim.position.set(6, -2, -4);
+    var warm = new THREE.DirectionalLight(0xffd9a0, 0.45); warm.position.set(0, 5, -6);
+    scene.add(sun, rim, warm, new THREE.AmbientLight(0x8fa6b8, 0.35));
 
     /* generated environment map for metal reflections */
     (function () {
@@ -65,6 +65,7 @@
       gr.addColorStop(0, '#d6e6ff'); gr.addColorStop(0.5, '#6d7f8c'); gr.addColorStop(1, '#17231c');
       g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
       g.fillStyle = '#fff4dc'; g.fillRect(70, 36, 130, 56); g.fillStyle = '#c4dcff'; g.fillRect(340, 52, 100, 38);
+      g.fillStyle = '#ffffff'; g.fillRect(215, 20, 36, 120); g.fillRect(455, 70, 26, 90); g.fillStyle = '#ffe2b0'; g.fillRect(10, 90, 40, 70);
       var t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
       var pm = new THREE.PMREMGenerator(renderer);
       scene.environment = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
@@ -180,8 +181,9 @@
 
     function mat(k, color, extra) {
       var o = { color: col(color), metalness: 0.5, roughness: 0.45, emissive: col(0xc9a24b), emissiveIntensity: 0, envMapIntensity: 0.8 };
-      if (extra) for (var key in extra) o[key] = (key === 'color') ? col(extra[key]) : extra[key];
-      var m = new THREE.MeshStandardMaterial(o);
+      var phys = false;
+      if (extra) for (var key in extra) { if (key === 'phys') { phys = true; continue; } o[key] = (key === 'color') ? col(extra[key]) : extra[key]; }
+      var m = phys ? new THREE.MeshPhysicalMaterial(o) : new THREE.MeshStandardMaterial(o);
       layers[k].mats.push(m); return m;
     }
     function comp(k, parent, geo, m, pos, info) {
@@ -198,75 +200,223 @@
     }
 
     /* ---- generated textures ---- */
-    function panelTexture(nc, nr) {
-      var W = 512, H = 512, cw = W / nc, ch = H / nr, c = document.createElement('canvas'); c.width = W; c.height = H;
-      var g = c.getContext('2d');
-      g.fillStyle = '#9aa6b4'; g.fillRect(0, 0, W, H);
-      for (var i = 0; i < nr; i++) for (var k = 0; k < nc; k++) {
-        var x = k * cw + 5, y = i * ch + 5, w = cw - 10, h = ch - 10, gr = g.createLinearGradient(x, y, x + w, y + h);
-        gr.addColorStop(0, '#2f66d8'); gr.addColorStop(0.55, '#173a8c'); gr.addColorStop(1, '#10296c');
-        g.fillStyle = gr;
-        var cut = Math.min(w, h) * 0.12;
-        g.beginPath(); g.moveTo(x + cut, y); g.lineTo(x + w - cut, y); g.lineTo(x + w, y + cut); g.lineTo(x + w, y + h - cut); g.lineTo(x + w - cut, y + h); g.lineTo(x + cut, y + h); g.lineTo(x, y + h - cut); g.lineTo(x, y + cut); g.closePath(); g.fill();
-        g.strokeStyle = 'rgba(214,209,191,.6)'; g.lineWidth = 1.6;
-        for (var b = 1; b < 4; b++) { g.beginPath(); g.moveTo(x + b * w / 4, y + 2); g.lineTo(x + b * w / 4, y + h - 2); g.stroke(); }
-        g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y + h * 0.5); g.lineTo(x + w, y + h * 0.5); g.stroke();
+    function panelTexture(nc, nr, uw, uh) {
+      /* triple-junction cells: AR-coated blue-violet, silver grid fingers + busbars, tabs between cells.
+         Drawn in physical units (uw x uh) so cells are not stretched on the panel. */
+      var W = 1024, H = 1024, c = document.createElement('canvas'), b = document.createElement('canvas');
+      c.width = b.width = W; c.height = b.height = H;
+      var g = c.getContext('2d'), bg = b.getContext('2d'), sx = W / uw, sy = H / uh, px = 1 / sx;
+      g.scale(sx, sy); bg.scale(sx, sy);
+      g.fillStyle = '#a98a45'; g.fillRect(0, 0, uw, uh);
+      bg.fillStyle = '#000'; bg.fillRect(0, 0, uw, uh);
+      var cw = uw / nc, ch = uh / nr, gap = 7 * px, i, k, f;
+      for (i = 0; i < nr; i++) for (k = 0; k < nc; k++) {
+        var x = k * cw + gap, y = i * ch + gap, w = cw - 2 * gap, h = ch - 2 * gap, cut = Math.min(w, h) * 0.09;
+        function cell(ctx) {
+          ctx.beginPath(); ctx.moveTo(x + cut, y); ctx.lineTo(x + w - cut, y); ctx.lineTo(x + w, y + cut); ctx.lineTo(x + w, y + h - cut); ctx.lineTo(x + w - cut, y + h); ctx.lineTo(x + cut, y + h); ctx.lineTo(x, y + h - cut); ctx.lineTo(x, y + cut); ctx.closePath();
+        }
+        var gr = g.createLinearGradient(x, y, x + w, y + h);
+        gr.addColorStop(0, '#201b13'); gr.addColorStop(0.45, '#13100b'); gr.addColorStop(1, '#090806');
+        cell(g); g.fillStyle = gr; g.fill();
+        var sh = g.createLinearGradient(x, y, x + w * 0.7, y + h * 0.5);
+        sh.addColorStop(0, 'rgba(255,225,160,.08)'); sh.addColorStop(1, 'rgba(170,205,255,0)');
+        cell(g); g.fillStyle = sh; g.fill();
+        cell(bg); bg.fillStyle = '#6a6a6a'; bg.fill();
+        var vert = h > w, nf = 0;
+        g.strokeStyle = 'rgba(201,162,74,.28)'; g.lineWidth = px * 1.1; bg.strokeStyle = '#8c8c8c'; bg.lineWidth = px * 1.1;
+        for (f = 1; f < nf; f++) {
+          [g, bg].forEach(function (ctx) { ctx.beginPath(); if (vert) { ctx.moveTo(x + 2 * px, y + h * f / nf); ctx.lineTo(x + w - 2 * px, y + h * f / nf); } else { ctx.moveTo(x + w * f / nf, y + 2 * px); ctx.lineTo(x + w * f / nf, y + h - 2 * px); } ctx.stroke(); });
+        }
+        [].forEach(function (q) {
+          [g, bg].forEach(function (ctx, ci) {
+            ctx.strokeStyle = ci ? '#fff' : '#c9a24a'; ctx.lineWidth = px * 3.4; ctx.beginPath();
+            if (vert) { ctx.moveTo(x + w * q, y + 3 * px); ctx.lineTo(x + w * q, y + h - 3 * px); } else { ctx.moveTo(x + 3 * px, y + h * q); ctx.lineTo(x + w - 3 * px, y + h * q); }
+            ctx.stroke();
+          });
+        });
+        if (false) { g.fillStyle = '#c9a24a'; g.fillRect(x + w / 2 - 8 * px, y + h - 3 * px, 16 * px, 3 * px + gap * 2 + 3 * px); bg.fillStyle = '#fff'; bg.fillRect(x + w / 2 - 8 * px, y + h - 3 * px, 16 * px, 3 * px + gap * 2 + 3 * px); }
       }
-      g.strokeStyle = '#e8e6dc'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
-      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; return t;
+      g.strokeStyle = '#c9a24a'; g.lineWidth = px * 9; g.strokeRect(px * 4, px * 4, uw - px * 8, uh - px * 8);
+      bg.strokeStyle = '#bbb'; bg.lineWidth = px * 9; bg.strokeRect(px * 4, px * 4, uw - px * 8, uh - px * 8);
+      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI;
+      var tb = new THREE.CanvasTexture(b); tb.anisotropy = MAXANI; t.bumpTex = tb; return t;
     }
     function pcbTexture(base, accent, label, seed) {
-      var S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
-      var g = c.getContext('2d'), sd = seed, i;
+      /* solder-mask board: colour map + bump map + roughness/metal map (gold ENIG pads are shiny metal) */
+      var S = 1024;
+      function mk() { var c = document.createElement('canvas'); c.width = c.height = S; return c; }
+      var cc = mk(), bc = mk(), oc = mk(), sd = seed;
+      var ctxs = [cc.getContext('2d'), bc.getContext('2d'), oc.getContext('2d')];
       function rnd() { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; }
-      g.fillStyle = base; g.fillRect(0, 0, S, S);
-      g.strokeStyle = 'rgba(201,162,74,.07)'; g.lineWidth = 1;
-      for (i = 0; i <= 32; i++) { var p = i * S / 32; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, S); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(S, p); g.stroke(); }
-      g.strokeStyle = 'rgba(201,162,74,.38)'; g.lineWidth = 3; g.lineJoin = 'round'; g.lineCap = 'round';
-      for (i = 0; i < 90; i++) {
-        var x = Math.round(rnd() * 64) * 16, y = Math.round(rnd() * 64) * 16, dx = Math.round((rnd() - 0.5) * 20) * 16, dy = Math.round((rnd() - 0.5) * 20) * 16;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y); g.lineTo(x + dx + Math.sign(dy) * Math.abs(dy) * 0.6, y + dy); g.stroke();
-      }
-      g.fillStyle = 'rgba(201,162,74,.55)';
-      for (i = 0; i < 70; i++) { g.beginPath(); g.arc(rnd() * S, rnd() * S, 4, 0, 6.3); g.fill(); }
       var hp = (0.5 / 1.12 + 0.5) * S;
-      [[hp, hp], [S - hp, hp], [hp, S - hp], [S - hp, S - hp]].forEach(function (q) {
-        g.fillStyle = '#C9A24A'; g.beginPath(); g.arc(q[0], q[1], 26, 0, 6.3); g.fill();
-        g.fillStyle = '#05080a'; g.beginPath(); g.arc(q[0], q[1], 12, 0, 6.3); g.fill();
-      });
-      g.strokeStyle = accent; g.lineWidth = 3; g.strokeRect(30, 30, S - 60, S - 60);
-      g.fillStyle = accent; g.font = '700 34px monospace'; g.fillText(label, 52, S - 52);
-      g.font = '600 22px monospace'; g.fillText('BHUMI-DRISHTI · IISER BHOPAL', 52, 78);
-      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; return t;
+      function paint(m) {
+        var g = ctxs[m], i, j;
+        function P(c, b, o) { return m === 0 ? c : m === 1 ? b : o; }
+        function pad(x, y, w, h) { g.fillStyle = P('#d8b55e', '#e2e2e2', 'rgb(0,60,255)'); g.fillRect(x - w / 2, y - h / 2, w, h); }
+        function ring(x, y, r, hole) {
+          g.fillStyle = P('#d8b55e', '#e2e2e2', 'rgb(0,60,255)'); g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill();
+          g.fillStyle = P('#05080a', '#000', 'rgb(0,255,0)'); g.beginPath(); g.arc(x, y, hole, 0, 6.3); g.fill();
+        }
+        sd = seed;
+        g.fillStyle = P(base, '#4a4a4a', 'rgb(0,170,0)'); g.fillRect(0, 0, S, S);
+        if (m === 0) {
+          var rg = g.createRadialGradient(S * 0.35, S * 0.3, 40, S / 2, S / 2, S * 0.8);
+          rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = rg; g.fillRect(0, 0, S, S);
+        }
+        g.strokeStyle = P('rgba(255,255,255,.05)', '#555', 'rgb(0,150,0)'); g.lineWidth = 3;
+        for (i = -S; i < -S; i += 14) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.stroke(); }
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        for (i = 0; i < 28; i++) {
+          var x = Math.round(rnd() * 64) * 16, y = Math.round(rnd() * 64) * 16, dx = Math.round((rnd() - 0.5) * 20) * 16, dy = Math.round((rnd() - 0.5) * 20) * 16, wd = rnd() < 0.12 ? 15 : 7;
+          g.strokeStyle = P('rgba(255,255,255,.08)', '#8c8c8c', 'rgb(0,120,0)'); g.lineWidth = wd;
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y); g.lineTo(x + dx + Math.sign(dy) * Math.abs(dy) * 0.6, y + dy); g.stroke();
+        }
+        for (i = 0; i < 0; i++) {
+          var fx = 140 + rnd() * (S - 280), fy = 140 + rnd() * (S - 280), fs = 50 + rnd() * 40, np = 7;
+          for (j = 0; j < np; j++) {
+            var o = -fs + (j + 0.5) * (2 * fs / np);
+            pad(fx + o, fy - fs - 12, 9, 22); pad(fx + o, fy + fs + 12, 9, 22); pad(fx - fs - 12, fy + o, 22, 9); pad(fx + fs + 12, fy + o, 22, 9);
+          }
+          g.strokeStyle = P('rgba(238,238,228,.8)', '#777', 'rgb(0,235,0)'); g.lineWidth = 3; g.strokeRect(fx - fs, fy - fs, fs * 2, fs * 2);
+          g.fillStyle = P('rgba(238,238,228,.8)', '#777', 'rgb(0,235,0)'); g.beginPath(); g.arc(fx - fs + 12, fy - fs + 12, 5, 0, 6.3); g.fill();
+        }
+        for (i = 0; i < 0; i++) {
+          var qx = 90 + rnd() * (S - 180), qy = 90 + rnd() * (S - 180), vert = rnd() < 0.5;
+          if (vert) { pad(qx, qy - 14, 18, 14); pad(qx, qy + 14, 18, 14); } else { pad(qx - 14, qy, 14, 18); pad(qx + 14, qy, 14, 18); }
+        }
+        for (i = 0; i < 0; i++) ring(rnd() * S, rnd() * S, 8, 3.5);
+        for (i = 0; i < 0; i++) { ring(190 + i * 46, 112, 14, 6); ring(190 + i * 46, S - 112, 14, 6); }
+        [[hp, hp], [S - hp, hp], [hp, S - hp], [S - hp, S - hp]].forEach(function (q) { ring(q[0], q[1], 26, 12); });
+        g.strokeStyle = P(accent, '#8a8a8a', 'rgb(0,235,0)'); g.lineWidth = 3; g.strokeRect(30, 30, S - 60, S - 60);
+        g.fillStyle = P('rgba(238,238,228,.72)', '#808080', 'rgb(0,235,0)'); g.font = '600 15px monospace';
+        var pre = ['R', 'C', 'U', 'D', 'Q', 'L'];
+        for (i = 0; i < 0; i++) g.fillText(pre[Math.floor(rnd() * 6)] + (1 + Math.floor(rnd() * 40)), 80 + rnd() * (S - 200), 100 + rnd() * (S - 200));
+        g.fillStyle = P(accent, '#8a8a8a', 'rgb(0,235,0)');
+        g.font = '700 34px monospace'; g.fillText(label, 52, S - 52);
+        g.font = '600 22px monospace'; g.fillText('BHUMI-DRISHTI · IISER BHOPAL', 52, 78);
+      }
+      paint(0); paint(1); paint(2);
+      var t = new THREE.CanvasTexture(cc); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI;
+      var tb = new THREE.CanvasTexture(bc); tb.anisotropy = MAXANI;
+      var to = new THREE.CanvasTexture(oc); to.anisotropy = MAXANI;
+      t.bumpTex = tb; t.ormTex = to; return t;
     }
     function deck(k, base, accent, label, seed) {
-      var side = mat(k, 0x0b110e, { metalness: 0.25, roughness: 0.55 });
-      var top = mat(k, 0xffffff, { map: pcbTexture(base, accent, label, seed), metalness: 0.3, roughness: 0.36, envMapIntensity: 1 });
+      var side = mat(k, 0x3a4630, { metalness: 0.05, roughness: 0.7 });
+      var tx = pcbTexture(base, accent, label, seed);
+      var top = mat(k, 0xffffff, { map: tx, bumpMap: tx.bumpTex, bumpScale: 0.4, roughnessMap: tx.ormTex, metalnessMap: tx.ormTex, metalness: 1, roughness: 0.75, phys: true, clearcoat: 0.12, clearcoatRoughness: 0.5, envMapIntensity: 0.45 });
       return [side, side, top, top, side, side];
     }
+    function honeycombTexture() {
+      var S = 256, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d');
+      g.fillStyle = '#6f7379'; g.fillRect(0, 0, S, S);
+      var r = 13, h = Math.sqrt(3) * r;
+      g.strokeStyle = 'rgba(20,22,26,.6)'; g.lineWidth = 2;
+      for (var col = -1; col < S / (1.5 * r) + 1; col++) for (var row = -1; row < S / h + 1; row++) {
+        var x = col * 1.5 * r, y = row * h + (col % 2 ? h / 2 : 0);
+        g.beginPath(); for (var a = 0; a < 6; a++) { var an = a * Math.PI / 3; g.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); } g.closePath(); g.stroke();
+      }
+      var gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(0,0,0,.2)');
+      g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); return t;
+    }
+    var brushedTex = null;
+    function brushedTexture() {
+      if (brushedTex) return brushedTex;
+      var S = 256, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d'), i;
+      g.fillStyle = '#b4b9be'; g.fillRect(0, 0, S, S);
+      for (i = 0; i < 1100; i++) {
+        var y = Math.random() * S, x = Math.random() * S, l = 30 + Math.random() * 140, v = Math.random() < 0.5 ? 255 : 60;
+        g.strokeStyle = 'rgba(' + v + ',' + v + ',' + v + ',' + (0.05 + Math.random() * 0.12) + ')'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y); g.stroke();
+      }
+      brushedTex = new THREE.CanvasTexture(c); brushedTex.encoding = THREE.sRGBEncoding; brushedTex.anisotropy = MAXANI; brushedTex.wrapS = brushedTex.wrapT = THREE.RepeatWrapping;
+      return brushedTex;
+    }
+    function metalMat(k, tint) { return mat(k, tint || 0xffffff, { map: brushedTexture(), metalness: 0.92, roughness: 0.36, envMapIntensity: 1.5 }); }
+    function chipTexture(l1, l2) {
+      var S = 128, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d'), i;
+      g.fillStyle = '#17191c'; g.fillRect(0, 0, S, S);
+      for (i = 0; i < 380; i++) { var v = Math.random() < 0.5 ? 255 : 0; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',.045)'; g.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
+      g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; g.strokeRect(6, 6, S - 12, S - 12);
+      g.fillStyle = 'rgba(235,235,225,.78)'; g.font = '700 21px monospace'; g.textAlign = 'center'; g.fillText(l1, S / 2, S / 2 - 4); g.fillText(l2, S / 2, S / 2 + 22);
+      g.strokeStyle = 'rgba(235,235,225,.65)'; g.lineWidth = 3; g.beginPath(); g.arc(20, S - 20, 6, 0, 6.3); g.stroke();
+      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; return t;
+    }
+    function icMat(k, l1, l2) {
+      var side = mat(k, 0x0e0f11, { metalness: 0.2, roughness: 0.5 });
+      var top = mat(k, 0xffffff, { map: chipTexture(l1, l2), metalness: 0.2, roughness: 0.34, envMapIntensity: 1 });
+      return [side, side, top, side, side, side];
+    }
+    var legCache = {};
+    function legM(k) { return legCache[k] || (legCache[k] = mat(k, 0xcfd2d6, { metalness: 0.95, roughness: 0.3, envMapIntensity: 1.3 })); }
+    function legs(k, parent, w, d, y, n) { return;
+      for (var i = 0; i < n; i++) {
+        var x = -w / 2 + w * (i + 0.5) / n;
+        comp(k, parent, box(0.011, 0.007, 0.02), legM(k), [x, y, d / 2 + 0.008], null);
+        comp(k, parent, box(0.011, 0.007, 0.02), legM(k), [x, y, -d / 2 - 0.008], null);
+      }
+    }
+    function cellSleeveTexture() {
+      var W = 512, H = 380, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d');
+      var gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#0f2566'); gr.addColorStop(0.5, '#1c43a0'); gr.addColorStop(1, '#14327f');
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#d4503e'; g.fillRect(0, 0, W, 26); g.fillStyle = '#e8e6dc'; g.fillRect(0, H - 14, W, 14);
+      g.save(); g.translate(150, H / 2); g.rotate(-Math.PI / 2); g.fillStyle = '#f2f0e6'; g.textAlign = 'center';
+      g.font = '700 30px monospace'; g.fillText('LI-ION 18650', 0, 0); g.font = '600 20px monospace'; g.fillText('3.6V  2600 mAh  +', 0, 28); g.restore();
+      g.save(); g.translate(380, H / 2); g.rotate(-Math.PI / 2); g.fillStyle = 'rgba(242,240,230,.75)'; g.textAlign = 'center'; g.font = '600 16px monospace'; g.fillText('BHUMI-DRISHTI PACK 2S2P', 0, 0); g.restore();
+      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; return t;
+    }
     function standoffs(k, g) {
-      var brassM = mat(k, 0xC9A24A, { metalness: 0.88, roughness: 0.26, envMapIntensity: 1.4 }), silverM = mat(k, 0xdfe2e5, { metalness: 0.95, roughness: 0.22, envMapIntensity: 1.4 });
+      var slotM = mat(k, 0x24262a, { metalness: 0.4, roughness: 0.5 }), brassM = mat(k, 0xC9A24A, { metalness: 0.88, roughness: 0.26, envMapIntensity: 1.4 }), silverM = mat(k, 0xdfe2e5, { metalness: 0.95, roughness: 0.22, envMapIntensity: 1.4 });
       [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (q) {
         var x = q[0] * 0.5, z = q[1] * 0.5;
         comp(k, g, cyl(0.042, 0.2, 24), brassM, [x, 0.125, z], null);
         comp(k, g, cyl(0.03, 0.02, 18), silverM, [x, 0.235, z], null);
+        comp(k, g, cyl(0.037, 0.014, 22), silverM, [x, 0.252, z], null);
+        comp(k, g, box(0.054, 0.005, 0.008), slotM, [x, 0.26, z], null);
         comp(k, g, cyl(0.052, 0.022, 6), silverM, [x, 0.036, z], null);
         comp(k, g, cyl(0.05, 0.022, 6), silverM, [x, -0.036, z], null);
       });
     }
     function smdRow(k, g, x0, x1, z, n, y) {
       var a = mat(k, 0x15181b, { metalness: 0.3, roughness: 0.4 }), b = mat(k, 0xb89b62, { metalness: 0.5, roughness: 0.4 });
-      for (var i = 0; i < n; i++) comp(k, g, box(0.045, 0.016, 0.028), i % 3 === 1 ? b : a, [x0 + (x1 - x0) * i / (n - 1), y || 0.033, z], null);
+      var tin = mat(k, 0xd6d9dc, { metalness: 0.95, roughness: 0.28, envMapIntensity: 1.3 });
+      for (var i = 0; i < n; i++) {
+        var xx = x0 + (x1 - x0) * i / (n - 1), yy = y || 0.033;
+        comp(k, g, box(0.034, 0.016, 0.028), i % 3 === 1 ? b : a, [xx, yy, z], null);
+        comp(k, g, box(0.009, 0.018, 0.03), tin, [xx - 0.0215, yy, z], null);
+        comp(k, g, box(0.009, 0.018, 0.03), tin, [xx + 0.0215, yy, z], null);
+      }
     }
     function pins(k, parent, n, x0, dx, y, z, m) {
       for (var i = 0; i < n; i++) comp(k, parent, box(0.02, 0.05, 0.02), m, [x0 + i * dx, y, z], null);
     }
 
+    /* ---- detailed component helpers ---- */
+    function eCap(k, g, x, z, r, h, sleeve) {
+      var can = mat(k, sleeve, { metalness: 0.3, roughness: 0.45 }), top = mat(k, 0xc9cdd1, { metalness: 0.9, roughness: 0.3, envMapIntensity: 1.3 }), dark = mat(k, 0x2a2c30, { metalness: 0.3, roughness: 0.6 }), band = mat(k, 0xe8e4d4, { metalness: 0.1, roughness: 0.5 });
+      var c = comp(k, g, cyl(r, h, 28), can, [x, 0.03 + h / 2, z], null);
+      comp(k, c, cyl(r * 1.02, h * 0.12, 28), band, [0, h * 0.42, 0], null);
+      comp(k, c, cyl(r * 0.96, 0.012, 28), top, [0, h / 2 + 0.004, 0], null);
+      comp(k, c, box(r * 1.4, 0.006, 0.012), dark, [0, h / 2 + 0.011, 0], null);
+      comp(k, c, box(0.012, 0.006, r * 1.4), dark, [0, h / 2 + 0.011, 0], null);
+      comp(k, g, cyl(r * 1.08, 0.014, 28), top, [x, 0.036, z], null);
+      return c;
+    }
+    function toroid(k, g, x, z, R0) {
+      var fer = mat(k, 0x303337, { metalness: 0.35, roughness: 0.5 }), cu = mat(k, 0xc77a3a, { metalness: 0.85, roughness: 0.3, envMapIntensity: 1.3 });
+      var t = comp(k, g, new THREE.TorusGeometry(R0, R0 * 0.42, 12, 28), fer, [x, 0.06, z], null); t.rotation.x = Math.PI / 2;
+      for (var i = 0; i < 14; i++) {
+        var a = i / 14 * Math.PI * 2, w = comp(k, g, box(R0 * 0.62, R0 * 1.02, R0 * 0.26), cu, [x + Math.cos(a) * R0, 0.06, z + Math.sin(a) * R0], null);
+        w.rotation.y = -a;
+      }
+    }
     /* ---- structure: panels, rails, base plate, deployable wings ---- */
-    var panelMap = panelTexture(6, 6);
+    var panelMap = panelTexture(4, 4, 1.4, 1.4);
     var PANEL_INFO = { name: 'Solar panel', desc: 'Body-mounted solar cells wrapped around the spaceframe, feeding the planned solar charging path of the power system.' };
-    var panelMat = mat(0, 0xffffff, { map: panelMap, metalness: 0.65, roughness: 0.25, envMapIntensity: 1.2 });
-    var tbMat = mat(0, 0xffffff, { map: panelMap, metalness: 0.65, roughness: 0.25, envMapIntensity: 1.2 });
+    var panelMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
+    var tbMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
     var sidePanels = [];
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
       var m = comp(0, layers[0].g, d[0] ? box(0.04, 1.4, 1.4) : box(1.4, 1.4, 0.04), panelMat, [d[0] * 0.73, 0, d[1] * 0.73], PANEL_INFO);
@@ -293,24 +443,51 @@
       comp(0, basePlate, cyl(0.035, 0.056, 16), mat(0, 0x15181b, { metalness: 0.4 }), [q[0] * 0.5, 0, q[1] * 0.5], null);
     });
 
-    /* deployable solar wings: two Z-fold segments per side */
+    /* deployable solar wings: Z-fold, two framed panels per side, hinge knuckles, torsion springs, honeycomb backing */
     var SEGL = 1.0, wings = [];
-    var wingMat = mat(0, 0xffffff, { map: panelTexture(4, 6), metalness: 0.62, roughness: 0.28, envMapIntensity: 1.2 });
-    var WING_INFO = { name: 'Deployable solar wing', desc: 'Two-segment folding solar wing. Folded flat against the body for stowage, deployed in orbit to roughly double the solar collecting area.' };
+    var wingTex = panelTexture(4, 4, SEGL, 1.4);
+    var wingFace = mat(0, 0xffffff, { map: wingTex, bumpMap: wingTex.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
+    var wingBack = mat(0, 0xffffff, { map: honeycombTexture(), metalness: 0.25, roughness: 0.55 });
+    var wingEdge = mat(0, 0x23262a, { metalness: 0.4, roughness: 0.5 });
+    var wingMats = [wingEdge, wingEdge, wingFace, wingBack, wingEdge, wingEdge];
+    var steelW = mat(0, 0xdfe2e5, { metalness: 0.97, roughness: 0.2, envMapIntensity: 1.5 });
+    var springM = mat(0, 0xb9bcc0, { metalness: 0.9, roughness: 0.3, envMapIntensity: 1.4 });
+    var WING_INFO = { name: 'Deployable solar wing', desc: 'Two-panel Z-fold wing of triple-junction cells on a honeycomb substrate with an aluminium frame. Folded cells-inward for stowage, deployed in orbit to roughly double the solar collecting area.' };
+    var HINGE_INFO = { name: 'Wing hinge & torsion spring', desc: 'Interleaved knuckle hinge with a steel pin and torsion springs that drive the panels open once the hold-down is released.' };
+    function helixZ(len, turns, r) {
+      var n = turns * 20, pts = [];
+      for (var i = 0; i <= n; i++) { var a = i / 20 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, -len / 2 + len * i / n)); }
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.0075, 5);
+    }
     [1, -1].forEach(function (s) {
       var root = new THREE.Group(); root.position.set(s * 0.75, 0, 0); layers[0].g.add(root);
-      comp(0, root, box(0.16, 0.06, 0.1), brass, [s * 0.02, 0, 0], null);
+      comp(0, root, box(0.08, 0.07, 1.3), alu, [s * 0.03, 0, 0], null);
       var p1 = new THREE.Group(); root.add(p1);
       var p2 = new THREE.Group(); p2.position.set(s * SEGL, 0, 0); p1.add(p2);
-      comp(0, p1, box(SEGL, 0.03, 1.4), wingMat, [s * SEGL / 2, 0, 0], WING_INFO);
-      comp(0, p2, box(SEGL, 0.03, 1.4), wingMat, [s * SEGL / 2, 0.04, 0], WING_INFO);
+      comp(0, p1, box(SEGL, 0.03, 1.4), wingMats, [s * SEGL / 2, 0, 0], WING_INFO);
+      comp(0, p2, box(SEGL, 0.03, 1.4), wingMats, [s * SEGL / 2, -0.04, 0], WING_INFO);
       [p1, p2].forEach(function (pg, idx) {
-        var yy = idx ? 0.04 : 0;
-        comp(0, pg, box(SEGL + 0.02, 0.04, 0.03), alu, [s * SEGL / 2, yy, 0.7], null);
-        comp(0, pg, box(SEGL + 0.02, 0.04, 0.03), alu, [s * SEGL / 2, yy, -0.7], null);
-        comp(0, pg, box(0.03, 0.04, 1.4), alu, [s * SEGL, yy, 0], null);
+        var yy = idx ? -0.04 : 0;
+        comp(0, pg, box(SEGL, 0.045, 0.03), alu, [s * SEGL / 2, yy, 0.715], null);
+        comp(0, pg, box(SEGL, 0.045, 0.03), alu, [s * SEGL / 2, yy, -0.715], null);
       });
-      var hj = comp(0, p1, cyl(0.035, 1.3, 14), brass, [s * SEGL, 0.02, 0], null); hj.rotation.x = Math.PI / 2;
+      comp(0, p2, box(0.03, 0.045, 1.46), alu, [s * (SEGL - 0.015), -0.04, 0], null);
+      /* knuckle hinges: root->p1 and p1->p2 */
+      function hingeLine(ga, gb, xa, xb, yb) {
+        for (var i = 0; i < 5; i++) {
+          var z = -0.4 + i * 0.2, even = i % 2 === 0, grp = even ? ga : gb, x = even ? xa : xb;
+          var kn = comp(0, grp, cyl(0.032, 0.19, 18), even ? steelW : alu, [x, 0, z], i === 2 ? HINGE_INFO : null);
+          kn.rotation.x = Math.PI / 2;
+          comp(0, grp, box(0.07, even ? 0.022 : 0.03, 0.19), alu, [x + (even ? -s : s) * 0.04, even ? 0 : yb, z], null);
+        }
+        var pin = comp(0, ga, cyl(0.012, 1.1, 10), steelW, [xa, 0, 0], null); pin.rotation.x = Math.PI / 2;
+        [0.6, -0.6].forEach(function (zz) {
+          comp(0, ga, helixZ(0.15, 6, 0.046), springM, [xa, 0, zz], null);
+          comp(0, ga, cyl(0.02, 0.02, 10), steelW, [xa, 0, zz + (zz > 0 ? 0.095 : -0.095)], null);
+        });
+      }
+      hingeLine(root, p1, 0, 0, 0);
+      hingeLine(p1, p2, s * SEGL, 0, -0.02);
       wings.push({ s: s, root: root, p1: p1, p2: p2 });
     });
 
@@ -322,18 +499,17 @@
       var holder = mat(k, 0x15191d, { metalness: 0.2, roughness: 0.6 });
       comp(k, g, box(0.92, 0.04, 0.22), holder, [0, 0.045, -0.2], null);
       comp(k, g, box(0.92, 0.04, 0.22), holder, [0, 0.045, 0.2], null);
-      var cellM = mat(k, 0xc7c9cc, { metalness: 0.85, roughness: 0.25, envMapIntensity: 1.3 }), bandM = mat(k, 0x2748a8, { metalness: 0.2, roughness: 0.5 }), capM = mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.28 });
+      var steelM = mat(k, 0xe3e5e8, { metalness: 0.97, roughness: 0.2, envMapIntensity: 1.5 }), cellM = [mat(k, 0xffffff, { map: cellSleeveTexture(), metalness: 0.15, roughness: 0.4 }), steelM, steelM], bandM = mat(k, 0x2748a8, { metalness: 0.2, roughness: 0.5 }), capM = mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.28 });
       [[-0.27, -0.2], [0.27, -0.2], [-0.27, 0.2], [0.27, 0.2]].forEach(function (p) {
         var c = comp(k, g, cyl(0.11, 0.5, 32), cellM, [p[0], 0.16, p[1]], { name: 'Li-ion cell (2S2P pack)', desc: 'Four Li-ion cells in a 2S2P arrangement that store the energy for every subsystem.' });
         c.rotation.z = Math.PI / 2;
-        comp(k, c, cyl(0.114, 0.2, 32), bandM, [0, 0, 0], null);
         comp(k, c, cyl(0.045, 0.03, 16), capM, [0, 0.26, 0], null);
         comp(k, c, cyl(0.113, 0.02, 32), mat(k, 0xd4503e, { metalness: 0.2 }), [0, -0.2, 0], null);
       });
       comp(k, g, box(0.95, 0.012, 0.05), capM, [0, 0.285, 0], null);
       comp(k, g, box(0.95, 0.012, 0.05), capM, [0, 0.035, -0.02], null);
       var bms = comp(k, g, box(0.34, 0.035, 0.2), mat(k, 0x2e8b57, { metalness: 0.2 }), [0, 0.045, 0.45], { name: 'BMS protection board', desc: 'Battery management system: protects the pack against over-charge, deep discharge and over-current.' });
-      comp(k, bms, box(0.1, 0.03, 0.08), mat(k, 0x111111), [-0.08, 0.03, 0], null);
+      legs(k, comp(k, bms, box(0.1, 0.03, 0.08), icMat(k, 'BQ', '2933'), [-0.08, 0.03, 0], null), 0.1, 0.08, -0.008, 6);
       comp(k, bms, box(0.1, 0.05, 0.05), mat(k, 0xe8e4d4, { metalness: 0.1 }), [0.09, 0.04, 0.04], null);
       smdRow(k, bms, -0.14, 0.14, -0.07, 7, 0.028);
       comp(k, g, box(0.16, 0.07, 0.09), mat(k, 0xe8e4d4, { metalness: 0.1, roughness: 0.5 }), [-0.36, 0.06, 0.47], { name: 'Battery connector', desc: 'Keyed JST-style connector between the pack and the regulation deck.' });
@@ -343,6 +519,12 @@
         g.add(new THREE.Mesh(new THREE.TubeGeometry(cv, 24, 0.008, 6), w[0]));
       });
       smdRow(k, g, -0.5, 0.2, -0.52, 10);
+      var clipM = mat(k, 0x15191d, { metalness: 0.2, roughness: 0.6 }), nickel = mat(k, 0xd6d9dc, { metalness: 0.95, roughness: 0.25, envMapIntensity: 1.4 });
+      [-0.47, 0.47].forEach(function (x) { [-0.2, 0.2].forEach(function (z) { comp(k, g, box(0.035, 0.1, 0.24), clipM, [x, 0.085, z], null); comp(k, g, box(0.012, 0.07, 0.07), nickel, [x * 0.97, 0.16, z], null); }); });
+      [-0.4, -0.3, -0.2, -0.1].forEach(function (dx) { comp(k, g, cyl(0.007, 0.05, 8), capM, [-0.36 + (dx + 0.4) * 0.28, 0.115, 0.47], null); });
+      var fuse = comp(k, g, cyl(0.022, 0.16, 16), mat(k, 0xe9d7a0, { metalness: 0.1, roughness: 0.2, transparent: true, opacity: 0.85 }), [0.26, 0.07, 0.5], null); fuse.rotation.z = Math.PI / 2;
+      comp(k, g, box(0.012, 0.012, 0.012), capM, [0.26, 0.07, 0.5], null);
+      eCap(k, g, 0.38, -0.42, 0.055, 0.12, 0x1b2f6b); eCap(k, g, 0.2, -0.42, 0.055, 0.12, 0x1b2f6b);
       led(k, g, 0x5fe08a, [0.1, 0.07, 0.52], 2.2);
     })();
 
@@ -351,22 +533,29 @@
       var g = layers[2].g, k = 2;
       comp(k, g, box(1.12, 0.05, 1.12), deck(k, '#0d1719', '#4cc3ff', 'REG-02 · REGULATION', 23), [0, 0, 0], { name: 'Regulation deck (custom PCB)', desc: 'Custom PCB hosting power control, current monitoring and switching.' });
       standoffs(k, g);
-      var shield = mat(k, 0xc0c4c8, { metalness: 0.92, roughness: 0.26, envMapIntensity: 1.4 });
+      var shield = metalMat(k);
       var esp = comp(k, g, box(0.36, 0.04, 0.3), mat(k, 0x1a2a20, { metalness: 0.3 }), [-0.28, 0.05, -0.2], { name: 'ESP32-C3 power controller', desc: 'Dedicated microcontroller that supervises the power system and switches rails.' });
       comp(k, esp, box(0.22, 0.03, 0.2), shield, [-0.04, 0.034, 0.02], null);
       comp(k, esp, box(0.1, 0.012, 0.06), mat(k, 0xC9A24A, { metalness: 0.7 }), [0.12, 0.026, 0.09], null);
       pins(k, esp, 8, -0.15, 0.043, 0.0, -0.15, mat(k, 0xD8D4C3, { metalness: 0.5 }));
-      comp(k, g, box(0.16, 0.035, 0.16), mat(k, 0x15181b), [0.26, 0.04, -0.3], { name: 'INA219 monitor', desc: 'Measures bus voltage and current so power use can be logged in flight.' });
-      var fetM = mat(k, 0x161616), padM = mat(k, 0xc0c4c8, { metalness: 0.9, roughness: 0.3 });
+      var trM = mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.3, envMapIntensity: 1.3 });
+      for (var mi = 0; mi < 5; mi++) comp(k, esp, box(0.08, 0.004, 0.006), trM, [0.12, 0.03, 0.065 + mi * 0.022], null);
+      for (var mj = 0; mj < 4; mj++) comp(k, esp, box(0.006, 0.004, 0.028), trM, [mj % 2 ? 0.08 : 0.16, 0.03, 0.076 + mj * 0.022], null);
+      comp(k, g, box(0.16, 0.035, 0.16), icMat(k, 'INA', '219'), [0.26, 0.04, -0.3], { name: 'INA219 monitor', desc: 'Measures bus voltage and current so power use can be logged in flight.' });
+      var fetM = icMat(k, 'FET', '30V'), padM = mat(k, 0xc0c4c8, { metalness: 0.9, roughness: 0.3 });
       [-0.1, 0.06, 0.22].forEach(function (x) {
         var f = comp(k, g, box(0.1, 0.05, 0.08), fetM, [x, 0.045, 0.15], { name: 'MOSFET switches', desc: 'Load switches that isolate or enable individual power rails.' });
         comp(k, f, box(0.08, 0.008, 0.03), padM, [0, 0.028, -0.025], null);
+        [-0.03, 0, 0.03].forEach(function (dx) { comp(k, f, box(0.012, 0.008, 0.032), legM(k), [dx, -0.012, 0.056], null); });
       });
       var indM = mat(k, 0xe8e4d4, { metalness: 0.1 }), ecM = mat(k, 0x1b2f6b, { metalness: 0.3 });
-      comp(k, g, cyl(0.06, 0.08, 24), indM, [-0.32, 0.06, 0.34], null); comp(k, g, cyl(0.06, 0.08, 24), indM, [-0.18, 0.06, 0.34], null);
-      [-0.05, 0.1].forEach(function (x) { comp(k, g, cyl(0.04, 0.09, 20), ecM, [x, 0.065, -0.42], null); });
+      toroid(k, g, -0.32, 0.34, 0.055); toroid(k, g, -0.17, 0.34, 0.055);
+      [-0.05, 0.1].forEach(function (x) { eCap(k, g, x, -0.42, 0.045, 0.1, 0x1b2f6b); });
       comp(k, g, box(0.24, 0.08, 0.12), mat(k, 0x2e8b57, { metalness: 0.1, roughness: 0.5 }), [0.32, 0.06, 0.42], { name: 'Solar charge input (planned)', desc: 'Screw terminal for the planned solar charging path from the side panels and wings.' });
-      comp(k, g, box(0.12, 0.05, 0.1), shield, [0.4, 0.05, 0.1], { name: 'USB-C service port', desc: 'Bench-test and programming port for the power controller.' });
+      var usbc = comp(k, g, box(0.12, 0.05, 0.1), shield, [0.4, 0.05, 0.1], { name: 'USB-C service port', desc: 'Bench-test and programming port for the power controller.' });
+      comp(k, usbc, box(0.012, 0.022, 0.07), mat(k, 0x0b0c0e, { metalness: 0.2, roughness: 0.7 }), [0.06, 0, 0], null);
+      comp(k, usbc, box(0.004, 0.012, 0.05), mat(k, 0xC9A24A, { metalness: 0.8 }), [0.058, 0, 0], null);
+      [0.03, 0.045, 0.06, 0.075].forEach(function (zz) { comp(k, esp, box(0.012, 0.01, 0.012), mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.3 }), [0.18, 0.0, -0.16 + (zz - 0.03) * 3.2], null); });
       smdRow(k, g, -0.5, 0.35, -0.52, 11);
       smdRow(k, g, -0.45, 0.1, 0.55, 8);
       led(k, g, 0x4cc3ff, [0.05, 0.05, 0.44], 3.1);
@@ -379,23 +568,33 @@
       comp(k, g, box(1.12, 0.05, 1.12), deck(k, '#0f1814', '#C9A24A', 'AVN-03 · AVIONICS', 37), [0, 0, 0], { name: 'Avionics deck (custom PCB)', desc: 'Custom PCB that integrates the flight computer, sensors and radio.' });
       standoffs(k, g);
       var teensy = comp(k, g, box(0.62, 0.04, 0.26), mat(k, 0x20344f, { metalness: 0.25, roughness: 0.4 }), [0, 0.045, 0.05], { name: 'Teensy 4.1 flight computer', desc: 'The onboard computer: acquires sensor data, logs it and runs mission operations over I²C, SPI and UART.' });
-      comp(k, teensy, box(0.2, 0.03, 0.2), mat(k, 0x101010), [0.1, 0.035, 0], null);
-      comp(k, teensy, box(0.11, 0.05, 0.09), mat(k, 0xc9cdd1, { metalness: 0.92, roughness: 0.22, envMapIntensity: 1.4 }), [-0.36, 0.03, 0], null);
+      legs(k, comp(k, teensy, box(0.2, 0.03, 0.2), icMat(k, 'IMXRT', '1062'), [0.1, 0.035, 0], null), 0.2, 0.2, -0.006, 9);
+      comp(k, teensy, box(0.11, 0.05, 0.09), metalMat(k), [-0.36, 0.03, 0], null);
       comp(k, teensy, box(0.12, 0.014, 0.12), mat(k, 0xc9cdd1, { metalness: 0.9, roughness: 0.25 }), [0.3, 0.028, 0.03], null);
       var pinM = mat(k, 0xD8D4C3, { metalness: 0.45 });
       pins(k, teensy, 12, -0.28, 0.05, 0.04, -0.12, pinM); pins(k, teensy, 12, -0.28, 0.05, 0.04, 0.12, pinM);
-      var lora = comp(k, g, box(0.26, 0.05, 0.22), mat(k, 0xc9cdd1, { metalness: 0.92, roughness: 0.26, envMapIntensity: 1.4 }), [-0.3, 0.05, -0.32], { name: 'LoRa transceiver (RYLR998)', desc: 'Long-range radio link from payload to ground, characterised by RSSI, SNR and packet delivery.' });
+      comp(k, teensy, box(0.045, 0.02, 0.022), metalMat(k), [0.0, 0.03, 0.08], null);
+      comp(k, teensy, box(0.036, 0.018, 0.036), mat(k, 0x15181b, { metalness: 0.3, roughness: 0.5 }), [-0.18, 0.029, 0.0], null);
+      comp(k, teensy, cyl(0.011, 0.012, 14), mat(k, 0xe8e4d4, { metalness: 0.1, roughness: 0.4 }), [-0.18, 0.044, 0.0], null);
+      smdRow(k, teensy, -0.12, 0.2, -0.06, 7, 0.026);
+      var lora = comp(k, g, box(0.26, 0.05, 0.22), metalMat(k), [-0.3, 0.05, -0.32], { name: 'LoRa transceiver (RYLR998)', desc: 'Long-range radio link from payload to ground, characterised by RSSI, SNR and packet delivery.' });
       comp(k, lora, cyl(0.025, 0.06, 14), mat(k, 0xC9A24A, { metalness: 0.85 }), [0.1, 0.05, 0.05], null);
+      var ufl = comp(k, lora, cyl(0.022, 0.016, 16), mat(k, 0xC9A24A, { metalness: 0.9, roughness: 0.25 }), [-0.1, 0.0, 0.14], null); ufl.rotation.x = Math.PI / 2;
+      comp(k, lora, cyl(0.009, 0.02, 10), mat(k, 0x15181b, { metalness: 0.3 }), [-0.1, 0.0, 0.15], null).rotation.x = Math.PI / 2;
       var gnss = comp(k, g, box(0.3, 0.06, 0.3), mat(k, 0xf0e8d2, { metalness: 0.1, roughness: 0.35 }), [0.3, 0.055, -0.3], { name: 'GNSS receiver (NEO-6M)', desc: 'Position and altitude fixes for tracking and recovery.' });
-      comp(k, gnss, box(0.2, 0.01, 0.2), mat(k, 0xC9A24A, { metalness: 0.8 }), [0, 0.036, 0], null);
-      var chipM = mat(k, 0x111111);
-      var imu = comp(k, g, box(0.1, 0.03, 0.1), chipM, [-0.4, 0.04, 0.38], { name: 'IMU (MPU6500)', desc: 'Accelerometer and gyroscope for attitude and motion sensing.' });
-      var mag = comp(k, g, box(0.1, 0.03, 0.1), chipM, [-0.24, 0.04, 0.4], { name: 'Magnetometer (LIS2MDL)', desc: 'Measures the magnetic field for heading and magnetic field profiling.' });
-      var bmp = comp(k, g, box(0.09, 0.03, 0.09), chipM, [-0.08, 0.04, 0.4], { name: 'BMP280 pressure sensor', desc: 'Pressure and temperature, used for the altitude and atmospheric profile.' });
-      [imu, mag, bmp].forEach(function (c) { comp(k, c, box(0.13, 0.012, 0.13), mat(k, 0x2a2f35, { metalness: 0.3 }), [0, -0.012, 0], null); });
+      var patch = comp(k, gnss, box(0.22, 0.014, 0.22), mat(k, 0xe6dcb4, { metalness: 0.05, roughness: 0.45 }), [0, 0.038, 0], null);
+      comp(k, patch, box(0.17, 0.004, 0.17), mat(k, 0xd9d3bd, { metalness: 0.6, roughness: 0.3 }), [0, 0.009, 0], null);
+      comp(k, patch, cyl(0.012, 0.006, 14), mat(k, 0xC9A24A, { metalness: 0.9, roughness: 0.25 }), [0.03, 0.012, -0.02], null);
+      
+      var imu = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'MPU', '6500'), [-0.4, 0.04, 0.38], { name: 'IMU (MPU6500)', desc: 'Accelerometer and gyroscope for attitude and motion sensing.' });
+      var mag = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'LIS', '2MDL'), [-0.24, 0.04, 0.4], { name: 'Magnetometer (LIS2MDL)', desc: 'Measures the magnetic field for heading and magnetic field profiling.' });
+      var bmp = comp(k, g, box(0.09, 0.03, 0.09), icMat(k, 'BMP', '280'), [-0.08, 0.04, 0.4], { name: 'BMP280 pressure sensor', desc: 'Pressure and temperature, used for the altitude and atmospheric profile.' });
+      [imu, mag, bmp].forEach(function (c) { legs(k, c, 0.1, 0.1, -0.008, 5); comp(k, c, box(0.13, 0.012, 0.13), mat(k, 0x2a2f35, { metalness: 0.3 }), [0, -0.012, 0], null); });
       var cam = comp(k, g, box(0.2, 0.035, 0.2), mat(k, 0x2e8b57, { metalness: 0.2 }), [0.18, 0.045, 0.4], { name: 'Camera module (planned)', desc: 'Raspberry Pi Camera Module 3 planned for Earth-observation imaging with onboard Edge AI.' });
       comp(k, cam, cyl(0.06, 0.06, 28), mat(k, 0x0d1013, { metalness: 0.6, roughness: 0.2 }), [0, 0.045, 0], null);
       comp(k, cam, cyl(0.035, 0.01, 28), mat(k, 0x3a6ea8, { metalness: 0.9, roughness: 0.05, envMapIntensity: 1.6 }), [0, 0.078, 0], null);
+      comp(k, cam, box(0.13, 0.006, 0.07), mat(k, 0xd98a2b, { metalness: 0.1, roughness: 0.5 }), [0, 0.0, 0.135], null);
+      comp(k, cam, box(0.05, 0.016, 0.03), mat(k, 0xe8e4d4, { metalness: 0.1, roughness: 0.5 }), [0, 0.012, 0.11], null);
       smdRow(k, g, -0.5, 0.4, -0.54, 12);
       smdRow(k, g, 0.0, 0.5, 0.2, 6, 0.033);
       led(k, g, 0xd4503e, [0.46, 0.06, 0.1], 4.0);
@@ -414,16 +613,24 @@
       g.add(hit); clickables.push(hit);
     })();
 
+    /* focused-layer highlight: cyan outline on the deck instead of a gold tint */
+    layers.forEach(function (l, k) {
+      if (!k) return;
+      var d = null;
+      clickables.forEach(function (m) { if (!d && m.userData.layer === k && /deck/.test(m.userData.name)) d = m; });
+      if (d) { l.outline = new THREE.LineSegments(new THREE.EdgesGeometry(d.geometry, 40), new THREE.LineBasicMaterial({ color: 0x4cc3ff, transparent: true, opacity: 0 })); d.add(l.outline); }
+    });
+
     /* selection / hover outlines */
     function makeOutline(color, op) {
       var o = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: op, depthTest: false }));
       o.renderOrder = 10; return o;
     }
-    var selOutline = makeOutline(0xc9a24b, 1), hovOutline = makeOutline(0xf3f1ea, 0.7);
+    var selOutline = makeOutline(0x4cc3ff, 1), hovOutline = makeOutline(0xffffff, 0.8);
     function attachOutline(o, mesh) {
       if (o.parent) o.parent.remove(o);
       if (!mesh) return;
-      o.geometry.dispose(); o.geometry = new THREE.EdgesGeometry(mesh.geometry); mesh.add(o);
+      o.geometry.dispose(); o.geometry = new THREE.EdgesGeometry(mesh.geometry, 40); mesh.add(o);
     }
 
     /* glow sprite + radio pulses (intro only) */
@@ -575,8 +782,9 @@
         if (filtering) { target = ui.k === k ? 1 : 0.15; focused = true; }
         else { target = mix(1, clamp(1 - Math.abs(state.fk - k), 0.15, 1), state.fo); focused = state.fo > 0.5; }
         l.w += (target - l.w) * 0.15;
-        l.glow += (((focused && target > 0.97 && k > 0) ? 0.22 : 0) - l.glow) * 0.15;
-        l.mats.forEach(function (m) { m.opacity = l.w; m.transparent = l.w < 0.995; m.emissiveIntensity = l.glow; });
+        l.glow += (((focused && target > 0.97 && k > 0) ? 1 : 0) - l.glow) * 0.15;
+        if (l.outline) l.outline.material.opacity = l.glow * 0.95;
+        l.mats.forEach(function (m) { m.opacity = l.w; m.transparent = l.w < 0.995; m.emissiveIntensity = 0; });
         l.leds.forEach(function (d) { d.m.visible = l.w > 0.4; d.m.scale.setScalar((0.8 + 0.6 * Math.max(0, Math.sin(t * d.rate + d.ph))) * l.w); });
       });
       var f = 1 - state.panels;
@@ -632,7 +840,7 @@
       }
       tgeo.attributes.position.needsUpdate = true; tgeo.attributes.color.needsUpdate = true;
       ringMat.opacity = 0.4 * intro; starMat.opacity = 0.65 + 0.15 * Math.sin(t * 1.3);
-      glow.position.copy(sat.position); glow.scale.setScalar(0.9 + 0.15 * Math.sin(t * 3)); glow.material.opacity = 0.9 * intro;
+      glow.position.copy(sat.position); glow.scale.setScalar(0.6 + 0.1 * Math.sin(t * 3)); glow.material.opacity = 0.3 * intro;
       tmp2.set(0, 0, 0); earthG.localToWorld(tmp2);
       pulses.forEach(function (p, i) {
         var ph = (t * 0.5 + i / 3) % 1;
@@ -677,3 +885,4 @@
     loop();
   }
 })();
+
