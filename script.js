@@ -39,8 +39,100 @@
     items.forEach(reveal);
   }
 
-  /* 2b. Active nav link while scrolling (index page) */
-  if ('IntersectionObserver' in window && nav) {
+  /* 2b. Multi-view Hash Router (or fallback scroll-spy on standalone pages) */
+  var views = Array.prototype.slice.call(document.querySelectorAll('.view[data-view]'));
+  if (views.length) {
+    var ROUTES = [
+      { id: 'home', label: 'Home' },
+      { id: 'about', label: 'About Us' },
+      { id: 'mission', label: 'Mission & Technology' },
+      { id: 'progress', label: 'Development Progress' },
+      { id: 'research', label: 'Research & Applications' },
+      { id: 'gallery', label: 'Gallery & Media' },
+      { id: 'people', label: 'People' },
+      { id: 'join', label: 'Get Involved' }
+    ];
+    var routeIds = ROUTES.map(function (r) { return r.id; });
+    var navLinks = nav ? Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]')) : [];
+    var pnavPrev = document.getElementById('pnavPrev');
+    var pnavNext = document.getElementById('pnavNext');
+    var currentView = null;
+
+    function resolveView(hash) {
+      var h = (hash || '').replace(/^#/, '').toLowerCase();
+      if (!h || h === 'top' || h === 'home') return 'home';
+      if (h === 'department') return 'people';
+      return routeIds.indexOf(h) !== -1 ? h : 'home';
+    }
+
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+    function scrollTopNow() {
+      var prevBehavior = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      setTimeout(function () { root.style.scrollBehavior = prevBehavior; }, 0);
+    }
+
+    function applyView(id, instantScroll) {
+      var changed = currentView !== id;
+      currentView = id;
+      views.forEach(function (v) { v.classList.toggle('is-active', v.getAttribute('data-view') === id); });
+      navLinks.forEach(function (a) {
+        var on = a.getAttribute('href') === '#' + id;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      });
+
+      var idx = routeIds.indexOf(id);
+      if (pnavPrev && pnavNext) {
+        if (idx > 0) {
+          var prev = ROUTES[idx - 1];
+          pnavPrev.hidden = false;
+          pnavPrev.setAttribute('href', '#' + prev.id);
+          pnavPrev.innerHTML = '<small>PREVIOUS</small><strong>← ' + prev.label + '</strong>';
+        } else {
+          pnavPrev.hidden = true;
+        }
+        var next = idx < ROUTES.length - 1 ? ROUTES[idx + 1] : ROUTES[0];
+        pnavNext.hidden = false;
+        pnavNext.setAttribute('href', '#' + next.id);
+        pnavNext.innerHTML = '<small>' + (idx < ROUTES.length - 1 ? 'NEXT' : 'BACK TO START') + '</small><strong>' + next.label + ' →</strong>';
+      }
+
+      if (changed || instantScroll) scrollTopNow();
+
+      window.BD_ACTIVE_VIEW = id;
+      requestAnimationFrame(function () {
+        if (changed || instantScroll) scrollTopNow();
+        window.dispatchEvent(new CustomEvent('bd:view', { detail: id }));
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+
+    function onRouteEvent() { applyView(resolveView(location.hash), true); }
+    window.addEventListener('hashchange', onRouteEvent);
+    window.addEventListener('popstate', onRouteEvent);
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+      if (!a) return;
+      var h = a.getAttribute('href');
+      if (h === '#top') return;
+      var target = resolveView(h);
+      if (routeIds.indexOf(target) !== -1) {
+        e.preventDefault();
+        var nextHash = '#' + target;
+        if (location.hash !== nextHash) {
+          if (history.pushState) history.pushState(null, '', nextHash);
+          else location.hash = nextHash;
+        }
+        applyView(target, true);
+      }
+    });
+    applyView(resolveView(location.hash), false);
+  } else if ('IntersectionObserver' in window && nav) {
     var links = {};
     nav.querySelectorAll('a[href^="#"]').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
     var spy = new IntersectionObserver(function (es) {
@@ -54,6 +146,48 @@
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     Object.keys(links).forEach(function (k) { var sec = document.getElementById(k); if (sec) spy.observe(sec); });
+  }
+
+  /* 2b-ii. Interactive Mission Architecture Diagram */
+  var maNodes = Array.prototype.slice.call(document.querySelectorAll('.ma-node'));
+  if (maNodes.length) {
+    var maDetails = {
+      obc: { k: 'CENTRAL AVIONICS', t: 'Onboard Computer', p: 'Central processor coordinating sensor acquisition, flight logging, and subsystem communication.', tags: ['Flight Controller', 'I²C / SPI / UART', 'Data Logging'] },
+      sensors: { k: '01 / MEASUREMENT', t: 'Sensor Subsystem', p: 'Captures motion, orientation, magnetic field, barometric pressure, and ambient temperature.', tags: ['IMU', 'Magnetometer', 'Barometer', 'Temperature'] },
+      gnss: { k: '02 / POSITIONING', t: 'GNSS Navigation', p: 'Provides real-time coordinates, altitude, and timing for flight tracking and payload recovery.', tags: ['GNSS Receiver', 'Position', 'Altitude'] },
+      payload: { k: '03 / MISSION INSTRUMENT', t: 'Payload', p: 'Optical imaging and environmental sensing instruments for Earth observation and Edge AI trials.', tags: ['Optical Imaging', 'Edge AI', 'Sensing'] },
+      comms: { k: '04 / TELEMETRY', t: 'LoRa Communication', p: 'Long-range radio downlink transmitting live sensor packets and health status to ground.', tags: ['LoRa RF', 'Telemetry', 'Downlink'] },
+      eps: { k: '05 / POWER MANAGEMENT', t: 'Electrical Power System', p: 'Manages the rechargeable Li-ion pack, BMS protection, voltage/current sensing, and regulated rails.', tags: ['Li-ion Pack', 'BMS', 'Regulated Rails'] },
+      ground: { k: '06 / OFFBOARD SEGMENT', t: 'Ground Station', p: 'Decodes incoming LoRa packets for live mission telemetry display and post-flight analysis.', tags: ['LoRa Receiver', 'Live Dashboard', 'Analysis'] }
+    };
+    var dK = document.getElementById('detail-kicker'), dT = document.getElementById('detail-title'), dP = document.getElementById('detail-copy'), dTags = document.getElementById('detail-tags');
+    function selectMaNode(id) {
+      var d = maDetails[id]; if (!d) return;
+      maNodes.forEach(function (n) { n.classList.toggle('active', n.dataset.id === id); });
+      if (dK) dK.textContent = d.k;
+      if (dT) dT.textContent = d.t;
+      if (dP) dP.textContent = d.p;
+      if (dTags) {
+        dTags.innerHTML = '';
+        d.tags.forEach(function (txt) {
+          var sp = document.createElement('span'); sp.className = 'ma-pill'; sp.textContent = txt; dTags.appendChild(sp);
+        });
+      }
+      if (window.gsap && !reduce) {
+        window.gsap.fromTo([dK, dT, dP], { autoAlpha: 0, y: 12 }, { autoAlpha: 1, y: 0, duration: 0.42, stagger: 0.05, ease: 'power3.out', overwrite: true });
+        if (dTags) window.gsap.fromTo(dTags.children, { autoAlpha: 0, scale: 0.88, y: 8 }, { autoAlpha: 1, scale: 1, y: 0, duration: 0.38, stagger: 0.05, delay: 0.12, ease: 'back.out(1.6)', overwrite: true });
+      }
+    }
+    maNodes.forEach(function (n) {
+      n.addEventListener('click', function () { selectMaNode(n.dataset.id); });
+      n.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMaNode(n.dataset.id); } });
+    });
+    document.querySelectorAll('.ma-jump').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var el = document.getElementById(btn.getAttribute('data-jump'));
+        if (el) el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      });
+    });
   }
 
   /* 2c. Gallery lightbox */
@@ -73,20 +207,119 @@
     document.querySelectorAll('.zoom').forEach(function (b) { b.style.cursor = 'default'; });
   }
 
-  /* 3. Join / Contact Form */
+  /* 3. Join / Contact Form (Ground-Station Uplink Terminal + FormSubmit AJAX + fallback) */
   var form = document.getElementById('joinForm');
   var status = document.getElementById('formStatus');
+  var joinModes = document.getElementById('joinModes');
+  var joinInterest = document.getElementById('joinInterest');
+
+  if (joinModes && joinInterest) {
+    var modeChips = joinModes.querySelectorAll('.join-chip');
+    modeChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        modeChips.forEach(function (c) {
+          var on = c === chip;
+          c.classList.toggle('is-active', on);
+          c.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        joinInterest.value = chip.getAttribute('data-mode') || chip.textContent.trim();
+        if (status) {
+          status.style.color = '#5fe08a';
+          status.textContent = '// Channel routed: ' + joinInterest.value;
+        }
+      });
+    });
+  }
+
+  /* Global gold cursor-spotlight tracker for all cards & panels across the site */
+  var SPOT_SEL = [
+    '.ab-panel', '.ab-pillar', '.ab-stat',
+    '.ma-diag-card', '.ma-detail-card', '.ma-3d-card', '.ma-sub-card',
+    '.prog-phase', '.prog-telemetry-card', '.prog-sim', '.prog-reel-link',
+    '.res-block',
+    '.prism-feature', '.reel-card', '.gallery-grid .card',
+    '.people-view .pcard',
+    '.join-form-card', '.join-status-bar'
+  ].join(', ');
+
+  if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.addEventListener('pointermove', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest(SPOT_SEL) : null;
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }, { passive: true });
+  }
+
+  window.addEventListener('bd:view', function (ev) {
+    if (ev && ev.detail && ev.detail.view === 'join') {
+      document.querySelectorAll('#join .join-anim').forEach(function (el) {
+        el.style.animation = 'none';
+        void el.offsetWidth;
+        el.style.animation = '';
+      });
+    }
+  });
+
   if (form && status) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      var btn = form.querySelector('button[type="submit"]');
       var data = new FormData(form);
-      var subject = encodeURIComponent('Bhumi-Drishti Inquiry: ' + data.get('interest'));
-      var body = encodeURIComponent(
-        'Name: ' + data.get('name') + '\nEmail: ' + data.get('email') + '\n\n' + data.get('message')
-      );
-      window.location.href = 'mailto:bhumidrishti.official@gmail.com?subject=' + subject + '&body=' + body;
-      status.textContent = 'Opening your email client to send the message to bhumidrishti.official@gmail.com.';
-      form.reset();
+      var name = String(data.get('name') || '').trim();
+      var email = String(data.get('email') || '').trim();
+      var interest = String(data.get('interest') || 'Join the Team').trim();
+      var message = String(data.get('message') || '').trim();
+      var subject = 'Bhumi-Drishti Inquiry (' + interest + ')';
+      var plainBody = 'Name: ' + name + '\nEmail: ' + email + '\nChannel: ' + interest + '\n\n' + message;
+
+      if (btn) { btn.disabled = true; btn.textContent = 'TRANSMITTING…'; }
+      status.style.color = '#f3e4b8';
+      status.textContent = '// Transmitting packet to official@bhumidrishti.in…';
+
+      fetch('https://formsubmit.co/ajax/official@bhumidrishti.in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          name: name,
+          email: email,
+          _replyto: email,
+          interest: interest,
+          message: message,
+          _subject: subject,
+          _template: 'table',
+          _captcha: 'false'
+        })
+      })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (json) {
+            if (!res.ok || json.success === 'false' || json.success === false) {
+              throw new Error(json.message || 'Delivery failed');
+            }
+            return json;
+          });
+        })
+        .then(function () {
+          status.style.color = '#5fe08a';
+          status.textContent = '✓ Packet received at official@bhumidrishti.in! Thank you for reaching out.';
+          form.reset();
+          if (joinInterest && joinModes) {
+            var activeChip = joinModes.querySelector('.join-chip.is-active');
+            if (activeChip) joinInterest.value = activeChip.getAttribute('data-mode') || 'Join the Team';
+          }
+        })
+        .catch(function () {
+          var qSub = encodeURIComponent(subject);
+          var qBody = encodeURIComponent(plainBody);
+          var gmailUrl = 'https://mail.google.com/mail/?view=cm&fs=1&to=official@bhumidrishti.in&su=' + qSub + '&body=' + qBody;
+          var mailtoUrl = 'mailto:official@bhumidrishti.in?subject=' + qSub + '&body=' + qBody;
+          status.style.color = '#ff8c7a';
+          status.innerHTML = 'Direct uplink could not connect. Send via <a href="' + gmailUrl + '" target="_blank" rel="noopener" style="text-decoration:underline;font-weight:700;">Gmail Web</a> or <a href="' + mailtoUrl + '" style="text-decoration:underline;font-weight:700;">Email App</a>.';
+        })
+        .finally(function () {
+          if (btn) { btn.disabled = false; btn.textContent = 'TRANSMIT PACKET →'; }
+        });
     });
   }
 
@@ -173,6 +406,9 @@
       if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (e) { e[0].isIntersecting ? go() : (run = false); }).observe(el);
       } else { go(); }
+      window.addEventListener('bd:view', function () {
+        if (el.offsetParent !== null) { rs(); go(); } else { run = false; }
+      });
       if (reduce && tick) { tick(1500); rn(); }
     }
 
@@ -658,7 +894,7 @@
       c.strokeRect(cx(-0.67), cy(0.23), 0.34 / UN * S, 0.34 / UN * S);       // IMU
       c.strokeRect(cx(-0.31), cy(0.43), 0.24 / UN * S, 0.24 / UN * S);       // MAG
       c.fillStyle = 'rgba(240,238,228,.88)'; c.font = '700 26px monospace'; c.textAlign = 'center';
-      c.fillText('TEENSY 4.1', cx(0), cy(-0.04));
+      c.fillText('FLIGHT MCU', cx(0), cy(-0.04));
       c.fillText('LoRa', cx(0.55), cy(0.76));
       c.fillText('IMU', cx(-0.5), cy(0.65));
       c.fillText('MAG', cx(-0.19), cy(0.78));
@@ -742,44 +978,252 @@
     // Hero: 1U CubeSat orbiting Earth
     mountStage(document.getElementById('satStage'), buildEarthOrbit, { d: 8.2, tx: 0.24, tz: 0 });
 
-    // Mission: Exploded 1U CubeSat
-    mountStage(document.getElementById('vizExploded'), function () { return buildCubeSat(true); }, { d: 11.2, tx: 0.3, tz: -0.12 });
+    // Mission: Exploded 1U CubeSat (mounted by hero.js when hero model is present)
+    if (!document.querySelector('.bd-hero')) {
+      mountStage(document.getElementById('vizExploded'), function () { return buildCubeSat(true); }, { d: 11.2, tx: 0.3, tz: -0.12 });
+    }
 
     // Mission: Flight Computer PCB
     mountStage(document.getElementById('vizPcb'), buildPcb, { d: 6.4, tx: 0.75, tz: 0 });
   }
 
-  /* 5. Field Scan: Natural vs. Vegetation Index (NDVI) */
+  /* 5. Field Scan: Natural vs. Vegetation Index (Option 1: High-Res Satellite Farmland Split-Wipe) */
   var c4 = document.getElementById('vizNdvi');
   if (c4 && c4.getContext) {
-    var x4 = c4.getContext('2d'), W = 400, H = 300, N = 10, M = 7, val = [], sd2 = 3;
-    function rnd2() { sd2 = (sd2 * 9301 + 49297) % 233280; return sd2 / 233280; }
-    for (var i = 0; i < N * M; i++) val.push(Math.max(0, Math.min(1, rnd2() * 0.6 + ((i % N) > 5 ? 0.2 : 0) + ((i % 3) === 0 ? 0.15 : 0))));
-    function mix(a, b, t) { return a.map(function (v, idx) { return Math.round(v + (b[idx] - v) * t); }); }
-    function nat(v) { return 'rgb(' + mix([140, 118, 80], [63, 122, 58], v) + ')'; }
-    function nd(v) { return 'rgb(' + (v < 0.5 ? mix([200, 60, 50], [230, 200, 70], v * 2) : mix([230, 200, 70], [40, 150, 70], (v - 0.5) * 2)) + ')'; }
+    var x4 = c4.getContext('2d'), W = 720, H = 504;
     c4.width = W; c4.height = H;
-    function draw(t) {
-      var sx = ((t || 1500) / 16) % (W + 40) - 20, cw = W / N, ch = H / M;
-      for (var j = 0; j < N * M; j++) {
-        var x = (j % N) * cw, y = Math.floor(j / N) * ch;
-        x4.fillStyle = nat(val[j]); x4.fillRect(x, y, cw - 2, ch - 2);
-      }
-      x4.save(); x4.beginPath(); x4.rect(0, 0, Math.max(0, sx), H); x4.clip();
-      for (j = 0; j < N * M; j++) {
-        x = (j % N) * cw; y = Math.floor(j / N) * ch;
-        x4.fillStyle = nd(val[j]); x4.fillRect(x, y, cw - 2, ch - 2);
-      }
-      x4.restore();
-      x4.fillStyle = '#F3F2EC'; x4.fillRect(sx - 1, 0, 2, H);
-      x4.fillStyle = 'rgba(31,41,35,.78)'; x4.fillRect(8, H - 26, 205, 18);
-      x4.fillStyle = '#D8D4C3'; x4.font = '600 11px monospace';
-      x4.fillText('ILLUSTRATIVE, NOT REAL DATA', 14, H - 13);
+
+    /* deterministic PRNG + 2D smooth value noise */
+    var sd2 = 4219;
+    function rnd2() { sd2 = (sd2 * 16807) % 2147483647; return (sd2 - 1) / 2147483646; }
+    var NG = 64, nTab = new Float32Array(NG * NG);
+    for (var ni = 0; ni < NG * NG; ni++) nTab[ni] = rnd2();
+    function vNoise(x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      var x0 = ((xi % NG) + NG) % NG, x1 = (x0 + 1) % NG;
+      var y0 = ((yi % NG) + NG) % NG, y1 = (y0 + 1) % NG;
+      var a = nTab[y0 * NG + x0], b = nTab[y0 * NG + x1];
+      var c = nTab[y1 * NG + x0], d = nTab[y1 * NG + x1];
+      return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
     }
-    if (reduce) draw(); else {
-      var vis = true;
-      if ('IntersectionObserver' in window) new IntersectionObserver(function (e) { vis = e[0].isIntersecting; }).observe(c4);
-      (function frame(t) { if (vis) draw(t); requestAnimationFrame(frame); })(0);
+    function fbm(x, y) {
+      return vNoise(x, y) * 0.54 + vNoise(x * 2.13 + 7.3, y * 2.13 + 3.1) * 0.28 + vNoise(x * 4.5 + 19.1, y * 4.5 + 11.7) * 0.18;
+    }
+
+    /* build parcel lattice (organic Indian agricultural plots) */
+    var GX = 8, GY = 6, pts = [];
+    for (var gy = 0; gy <= GY; gy++) {
+      pts[gy] = [];
+      for (var gx = 0; gx <= GX; gx++) {
+        var bx = (gx / GX) * W, by = (gy / GY) * H;
+        var jx = (gx === 0 || gx === GX) ? 0 : (rnd2() - 0.5) * (W / GX) * 0.34;
+        var jy = (gy === 0 || gy === GY) ? 0 : (rnd2() - 0.5) * (H / GY) * 0.34;
+        pts[gy][gx] = [bx + jx, by + jy];
+      }
+    }
+
+    /* generate offscreen parcel mask (encoded parcel health + crop row angle) */
+    var maskCv = document.createElement('canvas'); maskCv.width = W; maskCv.height = H;
+    var mg = maskCv.getContext('2d');
+    mg.fillStyle = '#000'; mg.fillRect(0, 0, W, H);
+
+    var parcels = [];
+    for (var py = 0; py < GY; py++) for (var px = 0; px < GX; px++) {
+      var id = parcels.length + 1;
+      var r = rnd2();
+      /* realistic mix: lush healthy fields, moderate crops, stressed/fallow brown plots */
+      var health = r < 0.22 ? (0.14 + rnd2() * 0.22) : r < 0.52 ? (0.48 + rnd2() * 0.20) : (0.72 + rnd2() * 0.24);
+      parcels.push({
+        h: health,
+        ang: (rnd2() < 0.5 ? 0.12 : 1.68) + (rnd2() - 0.5) * 0.18,
+        tone: rnd2()
+      });
+      var p0 = pts[py][px], p1 = pts[py][px + 1], p2 = pts[py + 1][px + 1], p3 = pts[py + 1][px];
+      mg.fillStyle = 'rgb(' + id + ',0,0)';
+      mg.beginPath(); mg.moveTo(p0[0], p0[1]); mg.lineTo(p1[0], p1[1]); mg.lineTo(p2[0], p2[1]); mg.lineTo(p3[0], p3[1]); mg.closePath();
+      mg.fill();
+      /* dirt bunds / field roads between plots */
+      mg.strokeStyle = 'rgb(254,0,0)';
+      mg.lineWidth = (px === 4 || py === 2) ? 7.5 : 4.2;
+      mg.lineJoin = 'round';
+      mg.stroke();
+    }
+
+    /* winding irrigation canal across farmland */
+    function canalPath(ctx) {
+      ctx.beginPath();
+      ctx.moveTo(-10, H * 0.34);
+      ctx.bezierCurveTo(W * 0.28, H * 0.39, W * 0.46, H * 0.58, W * 0.72, H * 0.68);
+      ctx.bezierCurveTo(W * 0.86, H * 0.73, W * 0.94, H * 0.72, W + 10, H * 0.78);
+    }
+    /* canal embankment (bare soil / low NDVI) + water channel */
+    mg.lineCap = 'round';
+    mg.strokeStyle = 'rgb(254,0,0)'; mg.lineWidth = 22; canalPath(mg); mg.stroke();
+    mg.strokeStyle = 'rgb(255,0,0)'; mg.lineWidth = 10; canalPath(mg); mg.stroke();
+
+    var mData = mg.getImageData(0, 0, W, H).data;
+
+    /* build pixel-aligned Natural RGB + Smooth NDVI offscreen canvases */
+    var natCv = document.createElement('canvas'); natCv.width = W; natCv.height = H;
+    var ndvCv = document.createElement('canvas'); ndvCv.width = W; ndvCv.height = H;
+    var ng = natCv.getContext('2d'), dg = ndvCv.getContext('2d');
+    var nImg = ng.createImageData(W, H), dImg = dg.createImageData(W, H);
+    var nd = nImg.data, dd = dImg.data;
+
+    var stops = [
+      [0.00, 178, 30, 38],
+      [0.24, 218, 108, 44],
+      [0.48, 232, 214, 112],
+      [0.72, 92, 172, 82],
+      [1.00, 18, 114, 68]
+    ];
+    function ndviRGB(v) {
+      v = Math.max(0, Math.min(1, v));
+      for (var k = 0; k < stops.length - 1; k++) {
+        var a = stops[k], b = stops[k + 1];
+        if (v <= b[0]) {
+          var f = (v - a[0]) / (b[0] - a[0]);
+          return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+        }
+      }
+      return [18, 114, 68];
+    }
+
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var idx = (y * W + x) * 4;
+        var code = mData[idx];
+        var n1 = fbm(x * 0.018, y * 0.018);
+        var n2 = vNoise(x * 0.14 + 3.7, y * 0.14 + 9.2);
+        var fine = (n2 - 0.5) * 26;
+        var nr, ngc, nb, hv;
+
+        if (code === 255) {
+          /* irrigation water channel */
+          nr = 44 + fine * 0.4; ngc = 68 + fine * 0.4; nb = 64 + fine * 0.4;
+          hv = 0.04 + n1 * 0.08;
+        } else if (code === 0 || code > parcels.length) {
+          /* dirt paths, field bunds, canal embankment */
+          nr = 158 + fine * 0.8 + (n1 - 0.5) * 24;
+          ngc = 142 + fine * 0.75 + (n1 - 0.5) * 20;
+          nb = 114 + fine * 0.65 + (n1 - 0.5) * 16;
+          hv = 0.12 + n1 * 0.14;
+        } else {
+          var pc = parcels[code - 1];
+          /* localized stress patches + subtle crop-row striations */
+          var stress = fbm(x * 0.014 + 21.4, y * 0.014 + 13.8);
+          var rowWave = Math.sin((x * Math.cos(pc.ang) + y * Math.sin(pc.ang)) * 0.85) * 0.5;
+          hv = pc.h + (stress - 0.52) * 0.42 + (n2 - 0.5) * 0.09;
+          hv = Math.max(0.05, Math.min(0.98, hv));
+
+          /* true-color natural RGB from soil -> dry olive -> lush canopy */
+          var t = Math.max(0, Math.min(1, (hv - 0.12) / 0.82));
+          var soilR = 148 + pc.tone * 22, soilG = 128 + pc.tone * 18, soilB = 98 + pc.tone * 14;
+          var vegR = 46 + pc.tone * 20, vegG = 86 + pc.tone * 28, vegB = 42 + pc.tone * 12;
+          nr = soilR + (vegR - soilR) * t + rowWave * 8 + fine * 0.7;
+          ngc = soilG + (vegG - soilG) * t + rowWave * 9 + fine * 0.7;
+          nb = soilB + (vegB - soilB) * t + rowWave * 5 + fine * 0.5;
+        }
+
+        nd[idx] = Math.max(0, Math.min(255, nr));
+        nd[idx + 1] = Math.max(0, Math.min(255, ngc));
+        nd[idx + 2] = Math.max(0, Math.min(255, nb));
+        nd[idx + 3] = 255;
+
+        var dcol = ndviRGB(hv);
+        var dFine = (n2 - 0.5) * 18;
+        dd[idx] = Math.max(0, Math.min(255, dcol[0] + dFine));
+        dd[idx + 1] = Math.max(0, Math.min(255, dcol[1] + dFine));
+        dd[idx + 2] = Math.max(0, Math.min(255, dcol[2] + dFine));
+        dd[idx + 3] = 255;
+      }
+    }
+    ng.putImageData(nImg, 0, 0);
+    dg.putImageData(dImg, 0, 0);
+
+    /* draw small tree clusters along bunds on both canvases */
+    for (var ti = 0; ti < 28; ti++) {
+      var tx = 30 + rnd2() * (W - 60), ty = 30 + rnd2() * (H - 60), tr = 4 + rnd2() * 5.5;
+      ng.fillStyle = 'rgba(28,46,24,.88)'; ng.beginPath(); ng.arc(tx, ty, tr, 0, Math.PI * 2); ng.fill();
+      dg.fillStyle = 'rgba(18,118,68,.92)'; dg.beginPath(); dg.arc(tx, ty, tr, 0, Math.PI * 2); dg.fill();
+    }
+
+    var manualX = null, dragging = false;
+    function setManual(e) {
+      var r = c4.getBoundingClientRect();
+      manualX = Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W));
+      if (reduce) draw(0);
+    }
+    c4.addEventListener('pointerdown', function (e) { dragging = true; setManual(e); try { c4.setPointerCapture(e.pointerId); } catch (x) {} });
+    c4.addEventListener('pointermove', function (e) { if (dragging) setManual(e); });
+    c4.addEventListener('pointerup', function () { dragging = false; });
+    c4.addEventListener('pointercancel', function () { dragging = false; });
+    c4.addEventListener('pointerleave', function () { if (!dragging) manualX = null; });
+
+    function draw(t) {
+      var sx;
+      if (manualX !== null) sx = manualX;
+      else if (reduce) sx = W * 0.52;
+      else {
+        var ph = (Math.sin((t || 0) * 0.00072) + 1) * 0.5;
+        sx = W * (0.08 + ph * 0.84);
+      }
+
+      x4.drawImage(natCv, 0, 0);
+      x4.save();
+      x4.beginPath(); x4.rect(0, 0, sx, H); x4.clip();
+      x4.drawImage(ndvCv, 0, 0);
+      x4.restore();
+
+      /* soft warm glow + crisp vertical laser divider */
+      var glow = x4.createLinearGradient(sx - 20, 0, sx + 20, 0);
+      glow.addColorStop(0, 'rgba(243,242,236,0)');
+      glow.addColorStop(0.5, 'rgba(243,242,236,.42)');
+      glow.addColorStop(1, 'rgba(243,242,236,0)');
+      x4.fillStyle = glow; x4.fillRect(sx - 20, 0, 40, H);
+      x4.fillStyle = '#F3F2EC'; x4.fillRect(sx - 1.25, 0, 2.5, H);
+
+      /* subtle coordinate ticks along top & bottom edges */
+      x4.strokeStyle = 'rgba(243,242,236,.35)'; x4.lineWidth = 1;
+      for (var k = 1; k < 8; k++) {
+        var tx = (W / 8) * k;
+        x4.beginPath(); x4.moveTo(tx, 0); x4.lineTo(tx, 7); x4.moveTo(tx, H - 7); x4.lineTo(tx, H); x4.stroke();
+      }
+      /* crisp mode pills on left (NDVI) and right (NATURAL) */
+      x4.font = '600 11px "IBM Plex Mono", monospace';
+      if (sx > 92) {
+        x4.fillStyle = 'rgba(20,28,23,.72)'; x4.fillRect(12, 12, 68, 22);
+        x4.fillStyle = '#E8E6DC'; x4.fillText('NDVI MAP', 18, 27);
+      }
+      if (W - sx > 110) {
+        x4.fillStyle = 'rgba(20,28,23,.72)'; x4.fillRect(W - 96, 12, 84, 22);
+        x4.fillStyle = '#E8E6DC'; x4.fillText('TRUE COLOR', W - 89, 27);
+      }
+    }
+
+    if (reduce) draw(0); else {
+      var vis = false, running = false;
+      function tickNdvi(t) {
+        if (!vis) { running = false; return; }
+        draw(t);
+        requestAnimationFrame(tickNdvi);
+      }
+      function startNdvi() {
+        vis = c4.offsetParent !== null;
+        if (vis && !running) { running = true; requestAnimationFrame(tickNdvi); }
+      }
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (e) {
+          vis = e[0].isIntersecting && c4.offsetParent !== null;
+          if (vis && !running) { running = true; requestAnimationFrame(tickNdvi); }
+        }).observe(c4);
+      }
+      window.addEventListener('bd:view', function (ev) {
+        if (ev.detail === 'research') startNdvi(); else vis = false;
+      });
+      draw(0);
+      startNdvi();
     }
   }
 })();
