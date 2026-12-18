@@ -59,7 +59,7 @@
     scene.add(sun, rim, warm, new THREE.AmbientLight(0x8fa6b8, 0.35));
 
     /* generated environment map for metal reflections */
-    (function () {
+    function makeEnvMap(r) {
       var c = document.createElement('canvas'); c.width = 512; c.height = 256;
       var g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
       gr.addColorStop(0, '#d6e6ff'); gr.addColorStop(0.5, '#6d7f8c'); gr.addColorStop(1, '#17231c');
@@ -67,9 +67,11 @@
       g.fillStyle = '#fff4dc'; g.fillRect(70, 36, 130, 56); g.fillStyle = '#c4dcff'; g.fillRect(340, 52, 100, 38);
       g.fillStyle = '#ffffff'; g.fillRect(215, 20, 36, 120); g.fillRect(455, 70, 26, 90); g.fillStyle = '#ffe2b0'; g.fillRect(10, 90, 40, 70);
       var t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
-      var pm = new THREE.PMREMGenerator(renderer);
-      scene.environment = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
-    })();
+      var pm = new THREE.PMREMGenerator(r);
+      var env = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
+      return env;
+    }
+    scene.environment = makeEnvMap(renderer);
 
     /* ================= Earth: NASA-style day map + night city lights ================= */
     var TEX = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/';
@@ -363,8 +365,8 @@
       g.fillStyle = gr; g.fillRect(0, 0, W, H);
       g.fillStyle = '#d4503e'; g.fillRect(0, 0, W, 26); g.fillStyle = '#e8e6dc'; g.fillRect(0, H - 14, W, 14);
       g.save(); g.translate(150, H / 2); g.rotate(-Math.PI / 2); g.fillStyle = '#f2f0e6'; g.textAlign = 'center';
-      g.font = '700 30px monospace'; g.fillText('LI-ION 18650', 0, 0); g.font = '600 20px monospace'; g.fillText('3.6V  2600 mAh  +', 0, 28); g.restore();
-      g.save(); g.translate(380, H / 2); g.rotate(-Math.PI / 2); g.fillStyle = 'rgba(242,240,230,.75)'; g.textAlign = 'center'; g.font = '600 16px monospace'; g.fillText('BHUMI-DRISHTI PACK 2S2P', 0, 0); g.restore();
+      g.font = '700 30px monospace'; g.fillText('LI-ION CELL', 0, 0); g.font = '600 20px monospace'; g.fillText('ENERGY STORAGE  +', 0, 28); g.restore();
+      g.save(); g.translate(380, H / 2); g.rotate(-Math.PI / 2); g.fillStyle = 'rgba(242,240,230,.75)'; g.textAlign = 'center'; g.font = '600 16px monospace'; g.fillText('BHUMI-DRISHTI POWER PACK', 0, 0); g.restore();
       var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI; return t;
     }
     function standoffs(k, g) {
@@ -413,81 +415,201 @@
       }
     }
     /* ---- structure: panels, rails, base plate, deployable wings ---- */
-    var panelMap = panelTexture(4, 4, 1.4, 1.4);
-    var PANEL_INFO = { name: 'Solar panel', desc: 'Body-mounted solar cells wrapped around the spaceframe, feeding the planned solar charging path of the power system.' };
-    var panelMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
-    var tbMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
+    function chassisPanelTexture() {
+      var S = 1024, c = document.createElement('canvas'), b = document.createElement('canvas'), r = document.createElement('canvas');
+      c.width = b.width = r.width = S; c.height = b.height = r.height = S;
+      var g = c.getContext('2d'), bg = b.getContext('2d'), rg = r.getContext('2d'), sd = 59, i;
+      function rnd() { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; }
+
+      /* 1. Base warm satin light titanium alloy */
+      var gr = g.createLinearGradient(0, 0, S, S);
+      gr.addColorStop(0, '#dbd5c9'); gr.addColorStop(0.5, '#c4bdb0'); gr.addColorStop(1, '#aaa396');
+      g.fillStyle = gr; g.fillRect(0, 0, S, S);
+      bg.fillStyle = '#d4d4d4'; bg.fillRect(0, 0, S, S);
+      rg.fillStyle = 'rgb(106,106,106)'; rg.fillRect(0, 0, S, S);
+
+      /* 2. Four CNC-machined recessed triangular isogrid pockets (leaving bold X-ribs + central hub) */
+      var F = 108, R = 36, C = S * 0.5, HUB = 136, RIB = 44;
+      function drawRoundedPoly(ctx, pts, rad) {
+        ctx.beginPath();
+        for (var k = 0; k < pts.length; k++) {
+          var p0 = pts[(k + pts.length - 1) % pts.length], p1 = pts[k], p2 = pts[(k + 1) % pts.length];
+          var d1x = p0[0] - p1[0], d1y = p0[1] - p1[1], l1 = Math.hypot(d1x, d1y) || 1;
+          var d2x = p2[0] - p1[0], d2y = p2[1] - p1[1], l2 = Math.hypot(d2x, d2y) || 1;
+          var rr = Math.min(rad, l1 * 0.38, l2 * 0.38);
+          var ax = p1[0] + (d1x / l1) * rr, ay = p1[1] + (d1y / l1) * rr;
+          var bx = p1[0] + (d2x / l2) * rr, by = p1[1] + (d2y / l2) * rr;
+          if (k === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+          ctx.quadraticCurveTo(p1[0], p1[1], bx, by);
+        }
+        ctx.closePath();
+      }
+      var pockets = [
+        [[F + RIB, F], [S - F - RIB, F], [C, C - HUB]],
+        [[F + RIB, S - F], [S - F - RIB, S - F], [C, C + HUB]],
+        [[F, F + RIB], [F, S - F - RIB], [C - HUB, C]],
+        [[S - F, F + RIB], [S - F, S - F - RIB], [C + HUB, C]]
+      ];
+      pockets.forEach(function (pts) {
+        /* machined chamfer bevel + recessed pocket fill */
+        g.save();
+        drawRoundedPoly(g, pts, R);
+        var pg = g.createLinearGradient(0, 0, S, S);
+        pg.addColorStop(0, '#9a9387'); pg.addColorStop(0.5, '#aba497'); pg.addColorStop(1, '#beb7aa');
+        g.fillStyle = pg; g.fill();
+        g.lineWidth = 14; g.strokeStyle = 'rgba(42,38,32,.42)'; g.stroke();
+        g.lineWidth = 4; g.strokeStyle = 'rgba(255,250,240,.42)'; g.stroke();
+        g.restore();
+
+        bg.save();
+        drawRoundedPoly(bg, pts, R);
+        bg.fillStyle = '#484848'; bg.fill();
+        bg.lineWidth = 18; bg.strokeStyle = '#888888'; bg.stroke();
+        bg.restore();
+
+        rg.save();
+        drawRoundedPoly(rg, pts, R);
+        rg.fillStyle = 'rgb(138,138,138)'; rg.fill();
+        rg.lineWidth = 10; rg.strokeStyle = 'rgb(74,74,74)'; rg.stroke();
+        rg.restore();
+      });
+
+      /* 3. Central machined boss / instrument port accent */
+      g.save();
+      g.beginPath(); g.arc(C, C, 84, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(42,38,32,.48)'; g.lineWidth = 6; g.stroke();
+      g.beginPath(); g.arc(C, C, 78, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(255,252,244,.52)'; g.lineWidth = 2.5; g.stroke();
+      var cg = g.createRadialGradient(C - 16, C - 16, 6, C, C, 62);
+      cg.addColorStop(0, '#b5aea2'); cg.addColorStop(0.7, '#90897e'); cg.addColorStop(1, '#756f65');
+      g.fillStyle = cg; g.beginPath(); g.arc(C, C, 62, 0, Math.PI * 2); g.fill();
+      g.restore();
+      bg.fillStyle = '#5a5a5a'; bg.beginPath(); bg.arc(C, C, 62, 0, Math.PI * 2); bg.fill();
+      bg.strokeStyle = '#ececec'; bg.lineWidth = 6; bg.beginPath(); bg.arc(C, C, 80, 0, Math.PI * 2); bg.stroke();
+
+      /* 4. Fine bead-blasted titanium micro-grain across entire panel */
+      for (i = 0; i < 3200; i++) {
+        var gx = rnd() * S, gy = rnd() * S, grd = 1 + rnd() * 2.2, lt = rnd() < 0.5;
+        g.fillStyle = lt ? 'rgba(255,252,245,.045)' : 'rgba(35,32,26,.045)';
+        g.fillRect(gx, gy, grd, grd);
+        bg.fillStyle = lt ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.04)';
+        bg.fillRect(gx, gy, grd, grd);
+      }
+
+      /* 5. Outer chamfered edge seam */
+      g.strokeStyle = 'rgba(45,42,36,.45)'; g.lineWidth = 6; g.strokeRect(4, 4, S - 8, S - 8);
+      g.strokeStyle = 'rgba(255,252,244,.5)'; g.lineWidth = 2.5; g.strokeRect(12, 12, S - 24, S - 24);
+      bg.strokeStyle = '#383838'; bg.lineWidth = 8; bg.strokeRect(4, 4, S - 8, S - 8);
+
+      /* 6. Countersunk titanium hex fasteners along perimeter */
+      var M = 54;
+      [[M, M], [S - M, M], [M, S - M], [S - M, S - M], [C, M], [C, S - M], [M, C], [S - M, C]].forEach(function (p) {
+        g.fillStyle = '#4e4941'; g.beginPath(); g.arc(p[0], p[1], 18, 0, Math.PI * 2); g.fill();
+        var fg = g.createLinearGradient(p[0] - 13, p[1] - 13, p[0] + 13, p[1] + 13);
+        fg.addColorStop(0, '#ebe6dc'); fg.addColorStop(0.55, '#bcb5a9'); fg.addColorStop(1, '#7c766b');
+        g.fillStyle = fg; g.beginPath(); g.arc(p[0], p[1], 13, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#2d2a24'; g.beginPath();
+        for (var a = 0; a < 6; a++) { var an = a * Math.PI / 3; var hx = p[0] + Math.cos(an) * 5.8, hy = p[1] + Math.sin(an) * 5.8; a ? g.lineTo(hx, hy) : g.moveTo(hx, hy); }
+        g.closePath(); g.fill();
+        bg.fillStyle = '#242424'; bg.beginPath(); bg.arc(p[0], p[1], 18, 0, Math.PI * 2); bg.fill();
+        bg.fillStyle = '#e0e0e0'; bg.beginPath(); bg.arc(p[0], p[1], 12, 0, Math.PI * 2); bg.fill();
+        rg.fillStyle = 'rgb(200,200,200)'; rg.beginPath(); rg.arc(p[0], p[1], 6, 0, Math.PI * 2); rg.fill();
+      });
+
+      /* subtle aerospace alloy stencil */
+      g.fillStyle = 'rgba(55,50,42,.42)'; g.font = '600 18px monospace'; g.textAlign = 'center';
+      g.fillText('BD-1U // TITANIUM', C, S - 24);
+
+      var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = MAXANI;
+      var tb = new THREE.CanvasTexture(b); tb.anisotropy = MAXANI;
+      var tr = new THREE.CanvasTexture(r); tr.anisotropy = MAXANI;
+      t.bumpTex = tb; t.roughTex = tr; return t;
+    }
+    var panelMap = chassisPanelTexture();
+    var PANEL_INFO = { name: 'Titanium chassis panel', desc: 'Bead-blasted light titanium alloy structural enclosure with CNC-machined isogrid ribs and countersunk fasteners.' };
+    var panelMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.36, roughnessMap: panelMap.roughTex, metalness: 0.78, roughness: 1.0, envMapIntensity: 1.15 });
+    var tbMat = mat(0, 0xffffff, { map: panelMap, bumpMap: panelMap.bumpTex, bumpScale: 0.36, roughnessMap: panelMap.roughTex, metalness: 0.78, roughness: 1.0, envMapIntensity: 1.15 });
     var sidePanels = [];
     [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
       var m = comp(0, layers[0].g, d[0] ? box(0.04, 1.4, 1.4) : box(1.4, 1.4, 0.04), panelMat, [d[0] * 0.73, 0, d[1] * 0.73], PANEL_INFO);
+      m.userData.exDir = [d[0], d[1]];
       sidePanels.push({ m: m, base: m.position.clone(), dir: new THREE.Vector3(d[0], 0, d[1]) });
     });
-    var tbMeshes = [1, -1].map(function (s) { return comp(0, layers[0].g, box(1.4, 0.04, 1.4), tbMat, [0, s * 0.73, 0], PANEL_INFO); });
+    var tbMeshes = [1, -1].map(function (s) {
+      var m = comp(0, layers[0].g, box(1.4, 0.04, 1.4), tbMat, [0, s * 0.73, 0], PANEL_INFO);
+      m.userData.exTb = s; return m;
+    });
 
     var railMat = mat(0, 0xb7c0ba, { metalness: 0.78, roughness: 0.3, envMapIntensity: 1.1 });
     var brass = mat(0, 0xC9A24A, { metalness: 0.85, roughness: 0.28, envMapIntensity: 1.3 });
     var alu = mat(0, 0xd3d6da, { metalness: 0.75, roughness: 0.32, envMapIntensity: 1.3 });
     var rails = [], rods = [];
     [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (q) {
-      rails.push(comp(0, layers[0].g, box(0.07, 1.4, 0.07), railMat, [q[0] * 0.68, 0, q[1] * 0.68],
-        { name: 'Spaceframe rail', desc: '3D-printed 1U frame, 10 × 10 × 10 cm, with a target mass of up to 1.33 kg.' }));
-      rods.push(comp(0, layers[0].g, cyl(0.02, 1.4, 12), brass, [q[0] * 0.5, 0, q[1] * 0.5],
-        { name: 'Backplane standoff rod', desc: 'Threaded rods that carry the three decks and keep them aligned as one stack.' }));
+      var rl = comp(0, layers[0].g, box(0.07, 1.4, 0.07), railMat, [q[0] * 0.68, 0, q[1] * 0.68],
+        { name: 'Spaceframe rail', desc: '3D-printed 1U frame, 10 × 10 × 10 cm, with a target mass of up to 1.33 kg.' });
+      rl.userData.exScaleY = true; rails.push(rl);
+      var rd = comp(0, layers[0].g, cyl(0.02, 1.4, 12), brass, [q[0] * 0.5, 0, q[1] * 0.5],
+        { name: 'Backplane standoff rod', desc: 'Threaded rods that carry the three decks and keep them aligned as one stack.' });
+      rd.userData.exScaleY = true; rods.push(rd);
     });
 
     var basePlate = comp(0, layers[0].g, box(1.3, 0.05, 1.3), alu, [0, -0.78, 0],
       { name: 'Base plate', desc: 'Aluminium base plate that carries the stack and forms the mechanical interface to the balloon gondola or launcher.' });
+    basePlate.userData.exBase = true;
     var baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 10, 72), brass);
     baseRing.rotation.x = Math.PI / 2; baseRing.position.y = 0.03; basePlate.add(baseRing);
     [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (q) {
       comp(0, basePlate, cyl(0.035, 0.056, 16), mat(0, 0x15181b, { metalness: 0.4 }), [q[0] * 0.5, 0, q[1] * 0.5], null);
     });
 
-    /* deployable solar wings: Z-fold, two framed panels per side, hinge knuckles, torsion springs, honeycomb backing */
-    var SEGL = 1.0, wings = [];
-    var wingTex = panelTexture(4, 4, SEGL, 1.4);
+    /* deployable solar wings: top-edge rail mounted, symmetrical two-panel fold, aligned edge hinges, honeycomb backing */
+    var SEGL = 1.0, SEGW = 1.36, FRAME_W = 0.024, FRAME_H = 0.030, GAP_H = 0.052, HINGE_X = SEGL + 2 * GAP_H, HINGE_Y = 0.018, wings = [];
+    var wingTex = panelTexture(3, 4, SEGL, SEGW);
     var wingFace = mat(0, 0xffffff, { map: wingTex, bumpMap: wingTex.bumpTex, bumpScale: 0.5, metalness: 0.1, roughness: 0.6, phys: true, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5 });
     var wingBack = mat(0, 0xffffff, { map: honeycombTexture(), metalness: 0.25, roughness: 0.55 });
     var wingEdge = mat(0, 0x23262a, { metalness: 0.4, roughness: 0.5 });
     var wingMats = [wingEdge, wingEdge, wingFace, wingBack, wingEdge, wingEdge];
     var steelW = mat(0, 0xdfe2e5, { metalness: 0.97, roughness: 0.2, envMapIntensity: 1.5 });
     var springM = mat(0, 0xb9bcc0, { metalness: 0.9, roughness: 0.3, envMapIntensity: 1.4 });
-    var WING_INFO = { name: 'Deployable solar wing', desc: 'Two-panel Z-fold wing of triple-junction cells on a honeycomb substrate with an aluminium frame. Folded cells-inward for stowage, deployed in orbit to roughly double the solar collecting area.' };
+    var WING_INFO = { name: 'Deployable solar wing', desc: 'Two-panel wing of triple-junction cells on a honeycomb substrate with an aluminium frame. Folded cells-inward along the side for stowage, deployed in orbit to roughly double the solar collecting area.' };
     var HINGE_INFO = { name: 'Wing hinge & torsion spring', desc: 'Interleaved knuckle hinge with a steel pin and torsion springs that drive the panels open once the hold-down is released.' };
     function helixZ(len, turns, r) {
       var n = turns * 20, pts = [];
       for (var i = 0; i <= n; i++) { var a = i / 20 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, -len / 2 + len * i / n)); }
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.0075, 5);
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.004, 5);
+    }
+    function buildWingPanel(pg, s, yOff) {
+      var cx = s * (GAP_H + SEGL / 2);
+      comp(0, pg, box(SEGL, 0.024, SEGW), wingMats, [cx, yOff, 0], WING_INFO);
+      comp(0, pg, box(SEGL + 2 * FRAME_W, FRAME_H, FRAME_W), alu, [cx, yOff, SEGW / 2 + FRAME_W / 2], null);
+      comp(0, pg, box(SEGL + 2 * FRAME_W, FRAME_H, FRAME_W), alu, [cx, yOff, -(SEGW / 2 + FRAME_W / 2)], null);
+      comp(0, pg, box(FRAME_W, FRAME_H, SEGW), alu, [s * (GAP_H - FRAME_W / 2), yOff, 0], null);
+      comp(0, pg, box(FRAME_W, FRAME_H, SEGW), alu, [s * (GAP_H + SEGL + FRAME_W / 2), yOff, 0], null);
     }
     [1, -1].forEach(function (s) {
-      var root = new THREE.Group(); root.position.set(s * 0.75, 0, 0); layers[0].g.add(root);
-      comp(0, root, box(0.08, 0.07, 1.3), alu, [s * 0.03, 0, 0], null);
+      var root = new THREE.Group(); root.position.set(s * 0.780, 0.700, 0); root.userData.exWing = s; layers[0].g.add(root);
+      /* top-edge rail mounting spine (clear of both top and side solar panels) */
+      comp(0, root, box(0.032, 0.024, SEGW), alu, [-s * 0.044, 0.016, 0], null);
       var p1 = new THREE.Group(); root.add(p1);
-      var p2 = new THREE.Group(); p2.position.set(s * SEGL, 0, 0); p1.add(p2);
-      comp(0, p1, box(SEGL, 0.03, 1.4), wingMats, [s * SEGL / 2, 0, 0], WING_INFO);
-      comp(0, p2, box(SEGL, 0.03, 1.4), wingMats, [s * SEGL / 2, -0.04, 0], WING_INFO);
-      [p1, p2].forEach(function (pg, idx) {
-        var yy = idx ? -0.04 : 0;
-        comp(0, pg, box(SEGL, 0.045, 0.03), alu, [s * SEGL / 2, yy, 0.715], null);
-        comp(0, pg, box(SEGL, 0.045, 0.03), alu, [s * SEGL / 2, yy, -0.715], null);
-      });
-      comp(0, p2, box(0.03, 0.045, 1.46), alu, [s * (SEGL - 0.015), -0.04, 0], null);
+      var p2 = new THREE.Group(); p2.position.set(s * HINGE_X, HINGE_Y, 0); p1.add(p2);
+      buildWingPanel(p1, s, 0);
+      buildWingPanel(p2, s, -HINGE_Y);
       /* knuckle hinges: root->p1 and p1->p2 */
-      function hingeLine(ga, gb, xa, xb, yb) {
+      function hingeLine(ga, gb, xa, ya, xb, yb, tangYa, tangYb) {
         for (var i = 0; i < 5; i++) {
-          var z = -0.4 + i * 0.2, even = i % 2 === 0, grp = even ? ga : gb, x = even ? xa : xb;
-          var kn = comp(0, grp, cyl(0.032, 0.19, 18), even ? steelW : alu, [x, 0, z], i === 2 ? HINGE_INFO : null);
+          var z = -0.38 + i * 0.19, even = i % 2 === 0, grp = even ? ga : gb, x = even ? xa : xb, y = even ? ya : yb;
+          var kn = comp(0, grp, cyl(0.016, 0.17, 18), even ? steelW : alu, [x, y, z], i === 2 ? HINGE_INFO : null);
           kn.rotation.x = Math.PI / 2;
-          comp(0, grp, box(0.07, even ? 0.022 : 0.03, 0.19), alu, [x + (even ? -s : s) * 0.04, even ? 0 : yb, z], null);
+          comp(0, grp, box(0.034, 0.014, 0.17), alu, [x + (even ? -s : s) * 0.017, y + (even ? tangYa : tangYb), z], null);
         }
-        var pin = comp(0, ga, cyl(0.012, 1.1, 10), steelW, [xa, 0, 0], null); pin.rotation.x = Math.PI / 2;
-        [0.6, -0.6].forEach(function (zz) {
-          comp(0, ga, helixZ(0.15, 6, 0.046), springM, [xa, 0, zz], null);
-          comp(0, ga, cyl(0.02, 0.02, 10), steelW, [xa, 0, zz + (zz > 0 ? 0.095 : -0.095)], null);
+        var pin = comp(0, ga, cyl(0.008, 1.28, 10), steelW, [xa, ya, 0], null); pin.rotation.x = Math.PI / 2;
+        [0.55, -0.55].forEach(function (zz) {
+          comp(0, ga, helixZ(0.12, 6, 0.019), springM, [xa, ya, zz], null);
+          comp(0, ga, cyl(0.013, 0.016, 10), steelW, [xa, ya, zz + (zz > 0 ? 0.07 : -0.07)], null);
         });
       }
-      hingeLine(root, p1, 0, 0, 0);
-      hingeLine(p1, p2, s * SEGL, 0, -0.02);
+      hingeLine(root, p1, 0, 0, 0, 0, 0.010, 0);
+      hingeLine(p1, p2, s * HINGE_X, HINGE_Y, 0, 0, -0.010, -0.010);
       wings.push({ s: s, root: root, p1: p1, p2: p2 });
     });
 
@@ -501,7 +623,7 @@
       comp(k, g, box(0.92, 0.04, 0.22), holder, [0, 0.045, 0.2], null);
       var steelM = mat(k, 0xe3e5e8, { metalness: 0.97, roughness: 0.2, envMapIntensity: 1.5 }), cellM = [mat(k, 0xffffff, { map: cellSleeveTexture(), metalness: 0.15, roughness: 0.4 }), steelM, steelM], bandM = mat(k, 0x2748a8, { metalness: 0.2, roughness: 0.5 }), capM = mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.28 });
       [[-0.27, -0.2], [0.27, -0.2], [-0.27, 0.2], [0.27, 0.2]].forEach(function (p) {
-        var c = comp(k, g, cyl(0.11, 0.5, 32), cellM, [p[0], 0.16, p[1]], { name: 'Li-ion cell (2S2P pack)', desc: 'Four Li-ion cells in a 2S2P arrangement that store the energy for every subsystem.' });
+        var c = comp(k, g, cyl(0.11, 0.5, 32), cellM, [p[0], 0.16, p[1]], { name: 'Li-ion battery cell', desc: 'Rechargeable Li-ion cells that store energy for every subsystem on board.' });
         c.rotation.z = Math.PI / 2;
         comp(k, c, cyl(0.045, 0.03, 16), capM, [0, 0.26, 0], null);
         comp(k, c, cyl(0.113, 0.02, 32), mat(k, 0xd4503e, { metalness: 0.2 }), [0, -0.2, 0], null);
@@ -534,17 +656,17 @@
       comp(k, g, box(1.12, 0.05, 1.12), deck(k, '#0d1719', '#4cc3ff', 'REG-02 · REGULATION', 23), [0, 0, 0], { name: 'Regulation deck (custom PCB)', desc: 'Custom PCB hosting power control, current monitoring and switching.' });
       standoffs(k, g);
       var shield = metalMat(k);
-      var esp = comp(k, g, box(0.36, 0.04, 0.3), mat(k, 0x1a2a20, { metalness: 0.3 }), [-0.28, 0.05, -0.2], { name: 'ESP32-C3 power controller', desc: 'Dedicated microcontroller that supervises the power system and switches rails.' });
+      var esp = comp(k, g, box(0.36, 0.04, 0.3), mat(k, 0x1a2a20, { metalness: 0.3 }), [-0.28, 0.05, -0.2], { name: 'Power controller (EPS MCU)', desc: 'Dedicated microcontroller that supervises the power system and switches rails.' });
       comp(k, esp, box(0.22, 0.03, 0.2), shield, [-0.04, 0.034, 0.02], null);
       comp(k, esp, box(0.1, 0.012, 0.06), mat(k, 0xC9A24A, { metalness: 0.7 }), [0.12, 0.026, 0.09], null);
       pins(k, esp, 8, -0.15, 0.043, 0.0, -0.15, mat(k, 0xD8D4C3, { metalness: 0.5 }));
       var trM = mat(k, 0xC9A24A, { metalness: 0.85, roughness: 0.3, envMapIntensity: 1.3 });
       for (var mi = 0; mi < 5; mi++) comp(k, esp, box(0.08, 0.004, 0.006), trM, [0.12, 0.03, 0.065 + mi * 0.022], null);
       for (var mj = 0; mj < 4; mj++) comp(k, esp, box(0.006, 0.004, 0.028), trM, [mj % 2 ? 0.08 : 0.16, 0.03, 0.076 + mj * 0.022], null);
-      comp(k, g, box(0.16, 0.035, 0.16), icMat(k, 'INA', '219'), [0.26, 0.04, -0.3], { name: 'INA219 monitor', desc: 'Measures bus voltage and current so power use can be logged in flight.' });
-      var fetM = icMat(k, 'FET', '30V'), padM = mat(k, 0xc0c4c8, { metalness: 0.9, roughness: 0.3 });
+      comp(k, g, box(0.16, 0.035, 0.16), icMat(k, 'PWR', 'MON'), [0.26, 0.04, -0.3], { name: 'Power monitor', desc: 'Measures bus voltage and current so power use can be logged in flight.' });
+      var fetM = icMat(k, 'PWR', 'SW'), padM = mat(k, 0xc0c4c8, { metalness: 0.9, roughness: 0.3 });
       [-0.1, 0.06, 0.22].forEach(function (x) {
-        var f = comp(k, g, box(0.1, 0.05, 0.08), fetM, [x, 0.045, 0.15], { name: 'MOSFET switches', desc: 'Load switches that isolate or enable individual power rails.' });
+        var f = comp(k, g, box(0.1, 0.05, 0.08), fetM, [x, 0.045, 0.15], { name: 'Power rail switches', desc: 'Solid-state load switches that isolate or enable individual power rails.' });
         comp(k, f, box(0.08, 0.008, 0.03), padM, [0, 0.028, -0.025], null);
         [-0.03, 0, 0.03].forEach(function (dx) { comp(k, f, box(0.012, 0.008, 0.032), legM(k), [dx, -0.012, 0.056], null); });
       });
@@ -567,8 +689,8 @@
       var g = layers[3].g, k = 3;
       comp(k, g, box(1.12, 0.05, 1.12), deck(k, '#0f1814', '#C9A24A', 'AVN-03 · AVIONICS', 37), [0, 0, 0], { name: 'Avionics deck (custom PCB)', desc: 'Custom PCB that integrates the flight computer, sensors and radio.' });
       standoffs(k, g);
-      var teensy = comp(k, g, box(0.62, 0.04, 0.26), mat(k, 0x20344f, { metalness: 0.25, roughness: 0.4 }), [0, 0.045, 0.05], { name: 'Teensy 4.1 flight computer', desc: 'The onboard computer: acquires sensor data, logs it and runs mission operations over I²C, SPI and UART.' });
-      legs(k, comp(k, teensy, box(0.2, 0.03, 0.2), icMat(k, 'IMXRT', '1062'), [0.1, 0.035, 0], null), 0.2, 0.2, -0.006, 9);
+      var teensy = comp(k, g, box(0.62, 0.04, 0.26), mat(k, 0x20344f, { metalness: 0.25, roughness: 0.4 }), [0, 0.045, 0.05], { name: 'Flight computer (OBC)', desc: 'The onboard computer: acquires sensor data, logs it and runs mission operations over I²C, SPI and UART.' });
+      legs(k, comp(k, teensy, box(0.2, 0.03, 0.2), icMat(k, 'OBC', 'MCU'), [0.1, 0.035, 0], null), 0.2, 0.2, -0.006, 9);
       comp(k, teensy, box(0.11, 0.05, 0.09), metalMat(k), [-0.36, 0.03, 0], null);
       comp(k, teensy, box(0.12, 0.014, 0.12), mat(k, 0xc9cdd1, { metalness: 0.9, roughness: 0.25 }), [0.3, 0.028, 0.03], null);
       var pinM = mat(k, 0xD8D4C3, { metalness: 0.45 });
@@ -577,20 +699,20 @@
       comp(k, teensy, box(0.036, 0.018, 0.036), mat(k, 0x15181b, { metalness: 0.3, roughness: 0.5 }), [-0.18, 0.029, 0.0], null);
       comp(k, teensy, cyl(0.011, 0.012, 14), mat(k, 0xe8e4d4, { metalness: 0.1, roughness: 0.4 }), [-0.18, 0.044, 0.0], null);
       smdRow(k, teensy, -0.12, 0.2, -0.06, 7, 0.026);
-      var lora = comp(k, g, box(0.26, 0.05, 0.22), metalMat(k), [-0.3, 0.05, -0.32], { name: 'LoRa transceiver (RYLR998)', desc: 'Long-range radio link from payload to ground, characterised by RSSI, SNR and packet delivery.' });
+      var lora = comp(k, g, box(0.26, 0.05, 0.22), metalMat(k), [-0.3, 0.05, -0.32], { name: 'LoRa telemetry transceiver', desc: 'Long-range radio link from payload to ground, characterised by RSSI, SNR and packet delivery.' });
       comp(k, lora, cyl(0.025, 0.06, 14), mat(k, 0xC9A24A, { metalness: 0.85 }), [0.1, 0.05, 0.05], null);
       var ufl = comp(k, lora, cyl(0.022, 0.016, 16), mat(k, 0xC9A24A, { metalness: 0.9, roughness: 0.25 }), [-0.1, 0.0, 0.14], null); ufl.rotation.x = Math.PI / 2;
       comp(k, lora, cyl(0.009, 0.02, 10), mat(k, 0x15181b, { metalness: 0.3 }), [-0.1, 0.0, 0.15], null).rotation.x = Math.PI / 2;
-      var gnss = comp(k, g, box(0.3, 0.06, 0.3), mat(k, 0xf0e8d2, { metalness: 0.1, roughness: 0.35 }), [0.3, 0.055, -0.3], { name: 'GNSS receiver (NEO-6M)', desc: 'Position and altitude fixes for tracking and recovery.' });
+      var gnss = comp(k, g, box(0.3, 0.06, 0.3), mat(k, 0xf0e8d2, { metalness: 0.1, roughness: 0.35 }), [0.3, 0.055, -0.3], { name: 'GNSS navigation receiver', desc: 'Position and altitude fixes for tracking and recovery.' });
       var patch = comp(k, gnss, box(0.22, 0.014, 0.22), mat(k, 0xe6dcb4, { metalness: 0.05, roughness: 0.45 }), [0, 0.038, 0], null);
       comp(k, patch, box(0.17, 0.004, 0.17), mat(k, 0xd9d3bd, { metalness: 0.6, roughness: 0.3 }), [0, 0.009, 0], null);
       comp(k, patch, cyl(0.012, 0.006, 14), mat(k, 0xC9A24A, { metalness: 0.9, roughness: 0.25 }), [0.03, 0.012, -0.02], null);
       
-      var imu = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'MPU', '6500'), [-0.4, 0.04, 0.38], { name: 'IMU (MPU6500)', desc: 'Accelerometer and gyroscope for attitude and motion sensing.' });
-      var mag = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'LIS', '2MDL'), [-0.24, 0.04, 0.4], { name: 'Magnetometer (LIS2MDL)', desc: 'Measures the magnetic field for heading and magnetic field profiling.' });
-      var bmp = comp(k, g, box(0.09, 0.03, 0.09), icMat(k, 'BMP', '280'), [-0.08, 0.04, 0.4], { name: 'BMP280 pressure sensor', desc: 'Pressure and temperature, used for the altitude and atmospheric profile.' });
+      var imu = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'IMU', '6DOF'), [-0.4, 0.04, 0.38], { name: 'Inertial sensor (IMU)', desc: 'Accelerometer and gyroscope for attitude and motion sensing.' });
+      var mag = comp(k, g, box(0.1, 0.03, 0.1), icMat(k, 'MAG', '3AX'), [-0.24, 0.04, 0.4], { name: '3-axis magnetometer', desc: 'Measures the magnetic field for heading and magnetic field profiling.' });
+      var bmp = comp(k, g, box(0.09, 0.03, 0.09), icMat(k, 'BARO', 'TEMP'), [-0.08, 0.04, 0.4], { name: 'Barometric pressure sensor', desc: 'Pressure and temperature, used for the altitude and atmospheric profile.' });
       [imu, mag, bmp].forEach(function (c) { legs(k, c, 0.1, 0.1, -0.008, 5); comp(k, c, box(0.13, 0.012, 0.13), mat(k, 0x2a2f35, { metalness: 0.3 }), [0, -0.012, 0], null); });
-      var cam = comp(k, g, box(0.2, 0.035, 0.2), mat(k, 0x2e8b57, { metalness: 0.2 }), [0.18, 0.045, 0.4], { name: 'Camera module (planned)', desc: 'Raspberry Pi Camera Module 3 planned for Earth-observation imaging with onboard Edge AI.' });
+      var cam = comp(k, g, box(0.2, 0.035, 0.2), mat(k, 0x2e8b57, { metalness: 0.2 }), [0.18, 0.045, 0.4], { name: 'Imaging payload (planned)', desc: 'Compact optical imaging payload planned for Earth-observation imaging with onboard Edge AI.' });
       comp(k, cam, cyl(0.06, 0.06, 28), mat(k, 0x0d1013, { metalness: 0.6, roughness: 0.2 }), [0, 0.045, 0], null);
       comp(k, cam, cyl(0.035, 0.01, 28), mat(k, 0x3a6ea8, { metalness: 0.9, roughness: 0.05, envMapIntensity: 1.6 }), [0, 0.078, 0], null);
       comp(k, cam, box(0.13, 0.006, 0.07), mat(k, 0xd98a2b, { metalness: 0.1, roughness: 0.5 }), [0, 0.0, 0.135], null);
@@ -611,6 +733,129 @@
       var hit = new THREE.Mesh(cyl(0.08, 0.85, 8), new THREE.MeshBasicMaterial({ visible: false }));
       hit.position.set(0.42, 0.45, 0.42); hit.userData = { name: 'LoRa antenna', desc: 'Helical antenna for the telemetry link to the ground station.', layer: 3 };
       g.add(hit); clickables.push(hit);
+    })();
+
+    /* ---- Mission section (#vizExploded): reuse exact hero CubeSat model ---- */
+    (function mountExplodedCard() {
+      var el = document.getElementById('vizExploded');
+      if (!el) return;
+      var cv = el.querySelector('canvas'), r;
+      if (!cv) return;
+      try { r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch (e) { return; }
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      r.outputEncoding = THREE.sRGBEncoding;
+      r.toneMapping = THREE.ACESFilmicToneMapping;
+      r.toneMappingExposure = 0.92;
+      r.setClearColor(0, 0);
+
+      var sc = new THREE.Scene();
+      sc.environment = makeEnvMap(r);
+      var cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+      cam.position.set(0, 0.3, 12.2);
+      cam.lookAt(0, 0, 0);
+
+      var s1 = new THREE.DirectionalLight(0xfff3df, 1.55); s1.position.set(-6, 4, 6);
+      var s2 = new THREE.DirectionalLight(0x9fc4ff, 0.5); s2.position.set(6, -2, -4);
+      var s3 = new THREE.DirectionalLight(0xffd9a0, 0.45); s3.position.set(0, 5, -6);
+      sc.add(s1, s2, s3, new THREE.AmbientLight(0x8fa6b8, 0.4));
+
+      var exSat = sat.clone(true);
+      var matCache = new Map();
+      function cloneMat(m) {
+        if (!m) return m;
+        if (matCache.has(m)) return matCache.get(m);
+        var cm = m.clone(); cm.opacity = 1; cm.transparent = false;
+        if (cm.emissiveIntensity !== undefined) cm.emissiveIntensity = 0;
+        matCache.set(m, cm); return cm;
+      }
+      exSat.traverse(function (o) {
+        if (o.isMesh && o.material) {
+          o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
+        }
+      });
+
+      var exL0 = exSat.children[0], exL1 = exSat.children[1], exL2 = exSat.children[2], exL3 = exSat.children[3];
+      var exSides = [], exTbs = [], exScaleY = [], exWings = [], exBase = null;
+      exL0.children.forEach(function (ch) {
+        var u = ch.userData || {};
+        if (u.exDir) exSides.push({ m: ch, dir: u.exDir });
+        else if (u.exTb) exTbs.push({ m: ch, s: u.exTb });
+        else if (u.exScaleY) exScaleY.push(ch);
+        else if (u.exBase) exBase = ch;
+        else if (u.exWing) exWings.push({ m: ch, s: u.exWing });
+      });
+
+      var axisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -2.2, 0), new THREE.Vector3(0, 2.5, 0)]);
+      var axisMat = new THREE.LineDashedMaterial({ color: col(0xD8D4C3), dashSize: 0.08, gapSize: 0.08, transparent: true, opacity: 0 });
+      var axis = new THREE.Line(axisGeo, axisMat); axis.computeLineDistances(); exSat.add(axis);
+
+      var sp = new THREE.Group(), ti = new THREE.Group();
+      sp.add(exSat); ti.add(sp); ti.rotation.set(0.32, 0, -0.06); sp.rotation.y = 0.6; sc.add(ti);
+
+      var ease = function (x) { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (x * 6 - 15) + 10); };
+      function tick(t) {
+        var c = (t / 1000) % 9, e;
+        if (c < 1.3) e = 0;
+        else if (c < 3.5) e = ease((c - 1.3) / 2.2);
+        else if (c < 6.1) e = 1;
+        else if (c < 8.3) e = 1 - ease((c - 6.1) / 2.2);
+        else e = 0;
+        exL1.position.y = -0.45 - 0.95 * e;
+        exL2.position.y = 0;
+        exL3.position.y = 0.45 + 0.95 * e;
+        var rs = 1 + e * 1.35;
+        exScaleY.forEach(function (o) { o.scale.y = rs; });
+        if (exBase) exBase.position.y = -0.78 - 0.95 * e;
+        var poff = e * 1.25;
+        exSides.forEach(function (o) { o.m.position.set(o.dir[0] * (0.73 + poff), 0, o.dir[1] * (0.73 + poff)); });
+        exTbs.forEach(function (o) { o.m.position.y = o.s * (0.73 + (o.s > 0 ? 1.55 : 1.15) * e); });
+        exWings.forEach(function (o) { o.m.position.set(o.s * (0.780 + poff), 0.700, 0); });
+        axisMat.opacity = e * 0.5;
+        exSat.position.y = -0.25 + Math.sin(t / 900) * 0.04;
+      }
+
+      var dr = false, px = 0, py = 0, run = false, last = 0;
+      function rn() { r.render(sc, cam); }
+      function rs() {
+        var w = el.clientWidth, h = el.clientHeight;
+        if (!w || !h) return;
+        r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); rn();
+      }
+      if (window.ResizeObserver) new ResizeObserver(rs).observe(el);
+      rs();
+
+      cv.style.cursor = 'grab'; cv.style.touchAction = 'pan-y';
+      cv.addEventListener('pointerdown', function (e) {
+        dr = true; px = e.clientX; py = e.clientY;
+        try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+      });
+      cv.addEventListener('pointermove', function (e) {
+        if (!dr) return;
+        sp.rotation.y += (e.clientX - px) * 0.01;
+        ti.rotation.x = Math.max(-0.3, Math.min(1, ti.rotation.x + (e.clientY - py) * 0.006));
+        px = e.clientX; py = e.clientY;
+        if (reduce) rn();
+      });
+      cv.addEventListener('pointerup', function () { dr = false; });
+      cv.addEventListener('pointercancel', function () { dr = false; });
+
+      function lp(t) {
+        if (!run) return;
+        var dt = Math.min((t - last) / 1000, 0.05);
+        last = t;
+        if (!dr) sp.rotation.y += dt * 0.4;
+        tick(t);
+        rn();
+        requestAnimationFrame(lp);
+      }
+      function go() { if (run || reduce) return; run = true; last = performance.now(); requestAnimationFrame(lp); }
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (en) { en[0].isIntersecting ? go() : (run = false); }).observe(el);
+      } else { go(); }
+      window.addEventListener('bd:view', function (ev) {
+        if (ev.detail === 'mission' || el.offsetParent !== null) { rs(); go(); } else { run = false; }
+      });
+      tick(reduce ? 4200 : 0); rn();
     })();
 
     /* focused-layer highlight: cyan outline on the deck instead of a gold tint */
@@ -701,7 +946,7 @@
         tl.fromTo(el, { autoAlpha: 0, y: 40 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power2.out' }, WIN[i][0]);
         if (i < steps.length - 1) tl.to(el, { autoAlpha: 0, y: -40, duration: 0.5, ease: 'power2.in' }, WIN[i][1]);
       });
-      ScrollTrigger.create({
+      var heroST = ScrollTrigger.create({
         trigger: hero, start: 'top top+=' + NAV_H, end: SCROLL_LEN, pin: true, scrub: 1, anticipatePin: 1, animation: tl,
         onUpdate: function (self) {
           var tm = self.progress * TOTAL, idx = 0;
@@ -710,6 +955,22 @@
         }
       });
       window.addEventListener('load', function () { ScrollTrigger.refresh(); });
+      window.addEventListener('bd:view', function (ev) {
+        var onHome = ev.detail === 'home';
+        if (onHome) {
+          heroST.enable(false);
+          visible = true;
+          layout();
+          ScrollTrigger.refresh();
+        } else {
+          heroST.disable(false);
+          visible = false;
+        }
+      });
+      if (window.BD_ACTIVE_VIEW && window.BD_ACTIVE_VIEW !== 'home') {
+        heroST.disable(false);
+        visible = false;
+      }
     }
 
     /* ================= Explorer interaction ================= */
@@ -857,13 +1118,15 @@
       sidePanels.forEach(function (sp2) { sp2.m.position.copy(sp2.base).addScaledVector(sp2.dir, poff); });
 
       /* solar wings: scroll-driven, or toggled by the user in explorer mode */
-      wingCur += ((interactive ? (userWings ? 1 : 0) : state.wing) - wingCur) * 0.1;
+      var wingTgt = interactive ? (userWings ? 1 : 0) : state.wing;
+      wingCur += (wingTgt - wingCur) * 0.1;
+      if (Math.abs(wingTgt - wingCur) < 0.0005) wingCur = wingTgt;
       var we = wingCur * wingCur * (3 - 2 * wingCur);
       wings.forEach(function (wg) {
         wg.root.visible = wingCur > 0.02;
-        wg.root.position.x = wg.s * (0.75 + poff);
-        wg.p1.rotation.z = wg.s * (1 - we) * Math.PI * 0.5;
-        wg.p2.rotation.z = -wg.s * (1 - we) * Math.PI * 0.98;
+        wg.root.position.set(wg.s * (0.780 + poff), 0.700, 0);
+        wg.p1.rotation.z = -wg.s * (1 - we) * Math.PI * 0.5;
+        wg.p2.rotation.z = wg.s * (1 - we) * Math.PI;
       });
       updateLayers(t);
 
